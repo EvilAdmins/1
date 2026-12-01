@@ -1,0 +1,284 @@
+<!--#include head_boilerplate.htm-->
+  <link rel="stylesheet" href="style.css?v=7.00u9">
+  <title>Самовар</title>
+
+  <script src="app.js"></script>
+  <script src="chart.js?v=7.00u10"></script>
+
+  <!-- Chart code -->
+  <script>
+var IsCalmingPause = false; //признак паузы при отборе (чтобы не повторять вывод сообщения каждые 2 секунды)
+
+    var chart;
+    var chartLastAppendMs = 0;
+    var chartSessionId = null;
+    var chartCsvSessionId = null;
+
+    function telemetrySessionId (myObj) {
+      var sessionId = Number(myObj.sessionId);
+      return Number.isInteger(sessionId) && sessionId >= 0 && sessionId <= 4294967295
+        ? sessionId : null;
+    }
+
+    function appendChartPoint(myObj) {
+      if (!chart) return;
+      var sessionId = telemetrySessionId(myObj);
+      if (sessionId === null) return;
+      if (chartSessionId !== sessionId) {
+        chartSessionId = sessionId;
+        chartCsvSessionId = null;
+        chartLastAppendMs = 0;
+        chart.clearRuntimePairs();
+        loadChartCsv();
+        return;
+      }
+      if (chartCsvSessionId !== sessionId) return;
+      let now = Date.now();
+      if (now - chartLastAppendMs < 15000) return;
+      chartLastAppendMs = now;
+      chart.appendAjaxPoint(myObj);
+    }
+
+    function renderTelemetry(myObj) {
+        {
+          document.getElementById('crnt_tm').textContent = myObj.crnt_tm;
+          document.getElementById('stm').textContent = myObj.stm;
+          document.getElementById('SteamTemp').innerHTML = myObj.SteamTemp.toFixed(3);
+          document.getElementById('PipeTemp').innerHTML = myObj.PipeTemp.toFixed(3);
+          document.getElementById('WaterTemp').innerHTML = myObj.WaterTemp.toFixed(3);
+          document.getElementById('TankTemp').innerHTML = myObj.TankTemp.toFixed(3);
+          document.getElementById('ACPTemp').innerHTML = myObj.ACPTemp.toFixed(3);
+          document.getElementById('VolumeAll').innerHTML = myObj.VolumeAll;
+          document.getElementById('ActualVolumePerHour').innerHTML = Number(myObj.ActualVolumePerHour).toFixed(2);
+          document.getElementById('WthdrwlProgress').innerHTML = myObj.WthdrwlProgress;
+          if (myObj.PrgType){
+            if (myObj.PrgType === "P") myObj.PrgType = "Пауза"
+            else if (myObj.PrgType === "H") myObj.PrgType = "Головы"
+            else if (myObj.PrgType === "B") myObj.PrgType = "Тело"
+            else if (myObj.PrgType === "C") myObj.PrgType = "Предзахлеб"
+            else if (myObj.PrgType === "T") myObj.PrgType = "Хвосты"
+          } else myObj.PrgType = "";
+          
+          document.getElementById('Status').textContent = myObj.Status + "; " + myObj.PrgType;
+          document.getElementById('bme_temp').innerHTML = myObj.bme_temp;
+          document.getElementById('heap').innerHTML = myObj.heap;
+          document.getElementById('rssi').innerHTML = myObj.rssi;
+          document.getElementById('fr_bt').innerHTML = myObj.fr_bt;
+          SamovarApp.setSoundEnabled(!!myObj.UseBBuzzer);
+          setPowerButtons(myObj.PowerOn == 1);
+          appendChartPoint(myObj);
+
+          var dt = myObj.PipeTemp - myObj.SteamTemp;
+          document.getElementById('DeltaTemp').innerHTML = dt.toFixed(3);
+          
+          let importantStatus = myObj.Status;
+          if (importantStatus && importantStatus !== '') {
+            if (importantStatus.includes('Продолжение через') && !IsCalmingPause) {
+              SamovarApp.addMessage(importantStatus, 1);
+              IsCalmingPause = true;
+            }
+          };
+          
+        }
+    };
+
+    function refresh_chart () {
+      if (!chart) return;
+      chart.setAutoRefresh(document.getElementById('refresh').checked);
+    };
+
+    SamovarApp.initTheme({ implicitSystemTheme: true, dynamicThemeTitle: true });
+    function applyChartBootstrap(data) {
+      SamovarApp.applyModeNavigation(data.mode);
+      const colors = {
+        SteamTemp: data.steamColor,
+        PipeTemp: data.pipeColor,
+        WaterTemp: data.waterColor,
+        TankTemp: data.tankColor,
+        ACPTemp: data.acpColor
+      };
+      Object.keys(colors).forEach(function(id) {
+        document.getElementById(id).parentElement.style.color = colors[id];
+      });
+      initChart(data);
+    }
+    function loadChartCsv () {
+      if (!chart) return;
+      var requestedSessionId = chartSessionId;
+      chart.loadCsv('data.csv', loadChartCsv).then(function (loaded) {
+        if (loaded && chartSessionId === requestedSessionId) {
+          chartCsvSessionId = requestedSessionId;
+        }
+      }).catch(function (err) {
+        if (chart) chart.setStatus('Ошибка загрузки графика: ' + err, true, retryChartLoad);
+      });
+    }
+    function reloadChartWhenVisible () {
+      if (document.hidden) return;
+      loadChartCsv();
+    }
+    function initChart (data) {
+      var chartBlock = document.getElementById('chartdiv');
+      if (typeof SamovarChart !== 'function') {
+        chartBlock.textContent = 'График недоступен: локальный chart.js не загружен.';
+        return;
+      }
+      try {
+        chart = new SamovarChart('chartdiv', {
+          timeZone: data.timeZone,
+          hidden: {
+            Steam: !data.steamVisible,
+            Pipe: !data.pipeVisible,
+            Water: !data.waterVisible,
+            Tank: !data.tankVisible,
+            Pressure: !data.pressureVisible,
+            ProgNum: !data.programNumberVisible
+          }
+        });
+        SamovarApp.onRuntimePair(function(pair, discontinuity) {
+          if (!chart) return;
+          if (discontinuity) {
+            chart.clearRuntimePairs();
+            return;
+          }
+          if (!pair || Number.parseInt(pair.sessionId, 16) !== chartSessionId) return;
+          chart.applyRuntimePair(pair);
+        });
+        loadChartCsv();
+      } catch (err) {
+        chartBlock.textContent = 'График недоступен: ' + err;
+      }
+    }
+    function retryChartLoad () {
+      loadChartCsv();
+    }
+    function setPowerButtons (powerOn) {
+      document.getElementById('power_on').style.display = powerOn ? 'none' : '';
+      document.getElementById('power_off').style.display = powerOn ? '' : 'none';
+    }
+    document.addEventListener('DOMContentLoaded', async function () {
+      if (!await SamovarApp.loadUiBootstrap(applyChartBootstrap)) return;
+      SamovarApp.startTelemetryPage(renderTelemetry, {
+        threshold: 3,
+        connectionIds: { online: 'GreenT', offline: 'RedT' },
+        storeMessageHistory: false,
+        dynamicThemeTitle: true,
+        implicitSystemTheme: true,
+        onLastMessageRemoved: function(remainingCount) {
+          if (remainingCount === 0) IsCalmingPause = false;
+        }
+      });
+    });
+    document.addEventListener('visibilitychange', reloadChartWhenVisible);
+  </script>
+</head>
+
+
+<!-- ===================================================================================================================== -->
+
+<body>
+<!--#include ui_page_header.htm-->
+    <button type="button" id="themeToggle" class="icon-btn theme-toggle" onclick="SamovarApp.toggleTheme()" title="Переключить тему">☾</button>
+  </header>
+  <div class="chart-messages-host">
+    <div class="messages_box" style="display: none;" id="messagesBox">
+      <div class="messages_array" id="messages"></div>
+      <div class="messages-bar">
+        <button type="button" class="messages-clear" onclick='SamovarApp.clearMessages()' aria-controls="messages">Скрыть все</button>
+      </div>
+    </div>
+  </div>
+  
+  <div id="chartdiv"></div>
+  <form action='none' onsubmit='return false' class="chart-status-form">
+    <h1>Статус</h1>
+    <h2><input id='refresh' type='checkbox' name='refresh' value='refresh' checked='checked' onclick='refresh_chart()'><label for='refresh'>Обновлять график</label></h2>
+    <div class="message-box" style="display: none;" id="message"></div>
+
+    <div class="container_row" style="justify-content: space-between; font-size: 0.7em;">
+      <div class="text">Текущее время: <span id='crnt_tm'></span></div>
+      <div class="text" id="GreenT"><img src="Green.png" width="20"></div>
+      <div class="text" id="RedT" style="visibility: hidden;position: fixed;"><img src="Red_light.gif" width="20"></div>
+      <div class="text">Время работы: <span id='stm'></span></div>
+    </div>
+    <div class="container_row" style="border: 1px dashed #bbb; margin-bottom: 1em;">
+
+      <div class="container_column" style="flex: 1.1; padding-left: 2em;">
+        <div class="text" style="text-decoration-line: underline;">
+          Т в царге: &nbsp;&nbsp;
+          <span id='PipeTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+        <div class="text" style="text-decoration-line: underline;">
+          Т пара: &nbsp;&nbsp;
+          <span id='SteamTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+        <div class="text" style="color: var(--text-strong);">
+          &#916; температур:&nbsp;&nbsp;
+          <span id='DeltaTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+      </div>
+
+      <div class="container_column" style="flex: 1; align-items: flex-end; padding-right: 2em;">
+        <div class="text" style="text-decoration-line: underline;">
+          Т воды: &nbsp;&nbsp;
+          <span id='WaterTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+        <div class="text" style="text-decoration-line: underline;">
+          Т в кубе: &nbsp;&nbsp;
+          <span id='TankTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+        <div class="text" style="text-decoration-line: underline;">
+          Т в ТСА: &nbsp;&nbsp;
+          <span id='ACPTemp' style="font-size: xx-large;"></span>
+          &#176;C
+        </div>
+      </div>
+
+    </div>
+
+    <div class="container_row" style="border: 1px dashed #bbb; margin-bottom: 1em; justify-content: space-between;">
+      <div class="container_column" style="flex: 1.1; padding-left: 2em;">
+        <div class="text">
+          Скорость отбора: &nbsp;
+          <span id='ActualVolumePerHour'></span>
+          л/ч
+        </div>
+        <div class="text">
+          Отобранный объем: &nbsp;
+          <span id='VolumeAll'></span>
+          мл
+        </div>
+      </div>
+      <div class="container_column" style="flex: 1; align-items: flex-end; padding-right: 2em;">
+        <div class="text">
+          Прогресс отбора: &nbsp;
+          <span id='WthdrwlProgress'></span>
+          &#37;
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class='text'>
+        <span>Статус: <span id='Status'></span></span>
+      </div>
+    </div>
+    <input id='power_on' type='button' name='power_on' value='Включить нагрев' onclick='SamovarApp.sendCommand("power=1"); return false;' class="button">
+    <input id='power_off' type='button' name='power_off' value='Выключить нагрев' style="display: none;" onclick='if (!confirm("Выключить нагрев?")) return false; SamovarApp.sendCommand("power=0"); return false;' class="button">
+    <input id='return' type='button' name='return' value='Назад' onclick='javascript:location.href="index.htm"' class="button">
+    <input id='getlog' type='button' name='getlog' value='Сохранить лог' onclick='javascript:window.open("/getlog")' class="button">
+    <input id='getoldlog' type='button' name='getoldlog' value='Сохранить старый лог' onclick='javascript:window.open("/getoldlog")' class="button">
+    <div class='dvcs'>
+      <div>
+        <span class='dvcs'>Системные параметры: Heap=<span id='heap'></span>; BME temp=<span id='bme_temp'></span>; RSSI = <span id='rssi'></span>; Свободно: <span id='fr_bt'></span></span>
+      </div>
+    </div>
+  </form>
+</body>
+
+</html>

@@ -1,0 +1,25 @@
+      <input type='button' class="tablinks" onclick="if (SamovarApp.confirmLeave()) location.href='/chart.htm';" value="График">
+      <input type='button' class="tablinks" onclick="if (SamovarApp.confirmLeave()) location.href='/setup.htm';" value="Настройки">
+    </div>
+    <div class="spacer"></div>
+    <div class="status-chip">
+      <span id="connection_indicator" title="Связь с устройством"><img src="Green.png" alt="" style="margin: 0 !important; width: 14px"></span>
+      <span id='crnt_tm'></span>
+      <span class="hide-sm">Работа <b id='stm'></b></span>
+    </div>
+    <button type="button" class="icon-btn history-trigger" aria-label="История" onclick='SamovarApp.showHistory()' aria-controls="historyBox" aria-expanded="false" title="История сообщений">☰</button>
+    <button type="button" id="themeToggle" class="icon-btn theme-toggle" onclick="SamovarApp.toggleTheme()" title="Переключить тему">☾</button>
+  </header>
+  <div class="history_box" style="display: none;" id="historyBox">
+    <div class="history_array" id="historyList"></div>
+    <div class="history-bar">
+      <button type="button" class="history-clear" onclick='SamovarApp.clearHistory()'>Очистить историю</button>
+      <button type="button" class="history-close" onclick='SamovarApp.showHistory()'>Закрыть</button>
+    </div>
+  </div>
+  <div class="messages_box toasts" style="display: none;" id="messagesBox">
+    <div class="messages_array" id="messages"></div>
+    <div class="messages-bar">
+      <button type="button" class="messages-clear" onclick='SamovarApp.clearMessages()' aria-controls="messages">Скрыть все</button>
+    </div>
+  </div>

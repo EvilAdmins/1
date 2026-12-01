@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Самовар — редактор файлов</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root, :root[data-theme="light"] {
+  --accent: #a3561a;
+  --accent-hover: #8a4814;
+  --bg-page: #f3efe9;
+  --bg-panel: #fbf9f6;
+  --bg-tree: #f3efe9;
+  --text-main: #4a433c;
+  --text-strong: #1d1a17;
+  --text-on-accent: #fff;
+  --bar-text: #1d1a17;
+  --status-text: #6b6259;
+  --input-bg: #fffdfa;
+  --input-text: #1d1a17;
+  --menu-bg: #fbf9f6;
+  --menu-text: #1d1a17;
+  --menu-hover: #ece6dd;
+  --border: #7d7369;
+  --danger: #b3261e;
+  --ok: #1f6b3f;
+  --radius: 8px;
+}
+:root[data-theme="dark"] {
+  --bg-page: #16130f;
+  --bg-panel: #1f1b16;
+  --bg-tree: #16130f;
+  --text-main: #d9d0c5;
+  --text-strong: #f1ebe3;
+  --bar-text: #f1ebe3;
+  --status-text: #a89d90;
+  --input-bg: #16130f;
+  --input-text: #f1ebe3;
+  --menu-bg: #1f1b16;
+  --menu-text: #f1ebe3;
+  --menu-hover: #2a241d;
+  --border: #9b9084;
+  --danger: #ff8a80;
+  --ok: #6fcf97;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "bar bar" "tree editor";
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text-main);
+  background: var(--bg-tree);
+}
+#uploader {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em 0.5em;
+  padding: 0.45em 0.7em;
+  background: var(--bg-panel);
+  color: var(--bar-text);
+}
+#uploader a {
+  color: var(--text-strong);
+  font-weight: 600;
+  text-decoration: none;
+  margin-right: 0.4em;
+}
+#uploader button, #uploader .file-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2em;
+  padding: 0.35em 0.75em;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font: inherit;
+  cursor: pointer;
+}
+#uploader button:hover, #uploader .file-btn:hover { background: var(--accent-hover); }
+#uploader button:focus-visible, #uploader .file-btn:focus-within, #uploader input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#btn-save[data-dirty="1"] { background: var(--ok); }
+#uploader input[type="text"] {
+  min-width: 8em;
+  flex: 1 1 8em;
+  max-width: 22em;
+  padding: 0.3em 0.5em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  color: var(--input-text);
+  font: inherit;
+}
+#editor-filename { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file-btn input::file-selector-button { display: none; }
+#status {
+  flex: 1 1 12em;
+  min-height: 1.2em;
+  color: var(--status-text);
+}
+#status.err { color: var(--danger); font-weight: 600; }
+#status.ok { color: var(--ok); }
+#tree {
+  grid-area: tree;
+  overflow: auto;
+  padding: 0.5em 0.4em 0.8em;
+  border-right: 1px solid var(--border);
+  background: var(--bg-tree);
+}
+#editor, #preview {
+  grid-area: editor;
+  min-width: 0;
+  min-height: 0;
+}
+#preview {
+  display: none;
+  overflow: auto;
+  padding: 0.6em;
+  background: var(--bg-tree);
+}
+.tvu { list-style: none; margin: 0; padding: 0; user-select: none; }
+.tvu li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 0.28em 0.4em;
+  border-radius: 0.3em;
+  cursor: pointer;
+}
+.tvu li:hover { background: var(--menu-hover); }
+.tvu li.is-active { background: rgba(184, 100, 31, 0.18); color: var(--text-strong); }
+.tvu .name { flex: 1 1 auto; overflow-wrap: anywhere; }
+.tvu .size { flex: 0 0 auto; font-size: 11px; opacity: 0.65; }
+.cm {
+  z-index: 1000;
+  position: fixed;
+  min-width: 150px;
+  margin: 0;
+  padding: 0.3em 0;
+  list-style: none;
+  background: var(--menu-bg);
+  color: var(--menu-text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+.cm li { padding: 0.45em 0.9em; cursor: pointer; }
+.cm li:hover { background: var(--menu-hover); }
+.cm li.danger { color: var(--danger); }
+#loader {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0,0,0,0.25);
+}
+.loader-spin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 6px solid #b5b5b5;
+  border-top-color: var(--accent);
+  border-bottom-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 900px) {
+  body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(28vh, 36vh) 1fr;
+    grid-template-areas: "bar" "tree" "editor";
+  }
+  #tree { border-right: 0; border-bottom: 1px solid var(--border); }
+  #uploader input[type="text"] { max-width: none; }
+}
+.theme-toggle {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 2em;
+  padding: 0.1em 0.5em;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+</style>
+<script src="app.js"></script>
+<script>SamovarApp.initTheme();</script>
+</head>
+<body>
+  <div id="loader"><div class="loader-spin"></div></div>
+  <header id="uploader">
+    <a href="/">Самовар</a>
+    <button type="button" id="btn-refresh">Обновить</button>
+    <label class="file-btn">Файл<input id="upload-select" type="file" name="data"></label>
+    <input id="upload-path" type="text" name="path" value="/" aria-label="Путь файла">
+    <button type="button" id="btn-upload">Загрузить</button>
+    <button type="button" id="btn-create">Создать</button>
+    <input id="editor-filename" type="text" disabled size="20" aria-label="Открытый файл">
+    <button type="button" id="btn-save">Сохранить</button>
+    <span id="status" role="status"></span>
+    <button type="button" id="themeToggle" class="theme-toggle" onclick="onEditorThemeToggle()" title="Переключить тему">☾</button>
+  </header>
+  <nav id="tree" aria-label="Файлы"></nav>
+  <div id="editor"></div>
+  <div id="preview"></div>
+  <iframe id="download-frame" style="display:none" title=""></iframe>
+<script>
+function ge(id) { return document.getElementById(id); }
+function ce(tag) { return document.createElement(tag); }
+
+function setStatus(text, kind) {
+  var el = ge("status");
+  el.textContent = text || "";
+  el.className = kind || "";
+}
+
+var EDIT_ERROR_TEXT = {
+  "BAD NAME": "недопустимое имя файла",
+  "WRITE FAILED": "файл не записан (нет места или сбой файловой системы)",
+  "DELETE FAILED": "файл не удалён"
+};
+
+function describeHttpError(status, body) {
+  // 503 = в этот момент в файл пишет журнал; замок отпускается сразу после записи.
+  if (status == 503) return "Занято: сейчас пишется журнал, файл не изменён. Повторите через пару секунд";
+  var msg = "Ошибка " + status;
+  // Прошивка отвечает коротким английским признаком и путём: "WRITE FAILED: /x.lua".
+  var parts = /^([A-Z ]+): (.*)$/.exec(body || "");
+  if (parts && EDIT_ERROR_TEXT.hasOwnProperty(parts[1])) {
+    body = EDIT_ERROR_TEXT[parts[1]] + ": " + parts[2];
+  } else if (!body && status == 404) {
+    body = "файл не найден";
+  }
+  if (body) msg += ": " + body;
+  return msg;
+}
+
+function filePath(name) {
+  if (!name) return "/";
+  return name.charAt(0) === "/" ? name : "/" + name;
+}
+
+function fileExt(path) {
+  var m = /\.([^.]+)$/.exec(path);
+  return m ? m[1].toLowerCase() : "";
+}
+
+function contentExt(path) {
+  if (fileExt(path) === "gz") path = path.slice(0, -3);
+  return fileExt(path);
+}
+
+function isGzipFile(path) {
+  return fileExt(path) === "gz";
+}
+
+async function decompressGzip(data) {
+  if (typeof DecompressionStream !== "function") {
+    throw new Error("Браузер не поддерживает распаковку gzip");
+  }
+  var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
+  var bytes = await new Response(stream).arrayBuffer();
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+async function compressGzip(text) {
+  if (typeof CompressionStream !== "function") {
+    throw new Error("Браузер не поддерживает упаковку gzip");
+  }
+  var stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return await new Response(stream).arrayBuffer();
+}
+
+function formatSize(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + " Б";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " КБ";
+  return (n / 1048576).toFixed(1) + " МБ";
+}
+
+function sortByKey(array, key) {
+  return array.sort(function (a, b) {
+    var x = a[key]; var y = b[key];
+    if (x < y) return -1;
+    if (x > y) return 1;
+    return 0;
+  });
+}
+
+var QueuedRequester = function () {
+  this.queue = [];
+  this.running = false;
+  this.xmlhttp = null;
+};
+QueuedRequester.prototype = {
+  _request: function (req) {
+    if (!(req instanceof Object)) return;
+    this.running = true;
+    var that = this;
+    ge("loader").style.display = "block";
+    var p = "";
+    if (req.params instanceof FormData) {
+      p = req.params;
+    } else if (req.params instanceof Object) {
+      for (var key in req.params) {
+        p += (p === "" && req.method === "GET") ? "?" : (p === "" ? "" : "&");
+        p += encodeURIComponent(key) + "=" + encodeURIComponent(req.params[key]);
+      }
+    }
+    var xhr = new XMLHttpRequest();
+    this.xmlhttp = xhr;
+    xhr.timeout = 15000;
+    var settled = false;
+    function finish() {
+      if (settled) return;
+      settled = true;
+      ge("loader").style.display = "none";
+      var callbackResult;
+      try {
+        callbackResult = req.callback(xhr.status,
+          req.responseType ? xhr.response : xhr.responseText);
+      } catch (err) {
+        callbackResult = Promise.reject(err);
+      }
+      Promise.resolve(callbackResult).catch(function () {}).finally(function () {
+        if (that.queue.length === 0) that.running = false;
+        if (that.running) that._request(that.queue.shift());
+      });
+    }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState != 4) return;
+      finish();
+    };
+    xhr.ontimeout = finish;
+    xhr.onerror = finish;
+    if (req.method === "GET") {
+      xhr.open(req.method, req.url + p, true);
+      if (req.responseType) xhr.responseType = req.responseType;
+      xhr.send();
+    } else {
+      xhr.open(req.method, req.url, true);
+      xhr.send(p);
+    }
+  },
+  add: function (method, url, params, callback, responseType) {
+    this.queue.push({ url: url, method: method, params: params, callback: callback,
+      responseType: responseType || "" });
+    if (!this.running) this._request(this.queue.shift());
+  }
+};
+
+var requests = new QueuedRequester();
+
+function isTextFile(path) {
+  switch (contentExt(path)) {
+    case "txt": case "htm": case "html": case "js": case "css": case "xml":
+    case "json": case "conf": case "ini": case "h": case "c": case "cpp":
+    case "php": case "hex": case "ino": case "pde": case "lua": case "csv":
+      return true;
+  }
+  return false;
+}
+
+function isImageFile(path) {
+  switch (fileExt(path)) {
+    case "png": case "jpg": case "jpeg": case "gif": case "bmp": case "ico":
+      return true;
+  }
+  return false;
+}
+
+function aceTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark"
+    ? "tomorrow_night"
+    : "chrome";
+}
+
+function onEditorThemeToggle() {
+  SamovarApp.toggleTheme();
+  if (window.samovarAce) window.samovarAce.setTheme("ace/theme/" + aceTheme());
+}
+
+function createFileUploader(tree, editor) {
+  var input = ge("upload-select");
+  var path = ge("upload-path");
+  function reloadNotQueued(responseText) {
+    return responseText.indexOf("UPLOADED, LUA RELOAD NOT QUEUED: ") === 0;
+  }
+  function afterWrite(status, responseText) {
+    if (status != 200) {
+      setStatus(describeHttpError(status, responseText), "err");
+      return;
+    }
+    if (reloadNotQueued(responseText)) {
+      setStatus("Сохранено; Lua не применён: " + responseText.substring(33), "");
+    } else {
+      setStatus(responseText || "Готово", "ok");
+    }
+    tree.refreshPath("/");
+  }
+  ge("btn-refresh").onclick = function () { tree.refreshPath("/"); };
+  ge("btn-create").onclick = function () {
+    var p = filePath(path.value);
+    if (p === "/") {
+      setStatus("Укажите имя файла в поле пути", "err");
+      return;
+    }
+    if (!editor.confirmDiscard()) return;
+    var formData = new FormData();
+    formData.append("path", p);
+    requests.add("PUT", "/edit", formData, function (status, responseText) {
+      afterWrite(status, responseText);
+      if (status == 200) editor.loadUrl(p, true);
+    });
+  };
+  ge("btn-save").onclick = function () { editor.execCommand("saveCommand"); };
+  ge("btn-upload").onclick = function () {
+    if (input.files.length === 0) {
+      setStatus("Сначала выберите файл", "err");
+      return;
+    }
+    var formData = new FormData();
+    formData.append("data", input.files[0], path.value);
+    requests.add("POST", "/edit", formData, afterWrite);
+    path.value = "/";
+    input.value = "";
+  };
+  input.onchange = function () {
+    if (input.files.length === 0) return;
+    var filename = input.files[0].name;
+    var ext = fileExt(filename);
+    var name = filename.slice(0, filename.length - (ext ? ext.length + 1 : 0));
+    path.value = "/" + name + (ext ? "." + ext : "");
+  };
+}
+
+function createTree(element, editor) {
+  var preview = ge("preview");
+  var treeRoot = ce("ul");
+  treeRoot.className = "tvu";
+  ge(element).appendChild(treeRoot);
+
+  function loadDownload(path) {
+    ge("download-frame").src = "/edit?download=" + encodeURIComponent(path);
+  }
+  function loadPreview(path) {
+    ge("editor-filename").value = path;
+    ge("editor").style.display = "none";
+    preview.style.display = "block";
+    preview.innerHTML = '<img src="/edit?edit=' + encodeURIComponent(path) +
+      "&_cb=" + Date.now() + '" alt="" style="max-width:100%; max-height:100%; margin:auto; display:block;">';
+    markActive(path);
+  }
+  function markActive(path) {
+    var items = treeRoot.querySelectorAll("li");
+    for (var i = 0; i < items.length; i++) {
+      items[i].classList.toggle("is-active", items[i].dataset.path === path);
+    }
+  }
+  function closeMenu() {
+    var old = document.querySelector(".cm");
+    if (old) old.parentNode.removeChild(old);
+  }
+  function fillFileMenu(el, path) {
+    function addItem(label, cls, fn) {
+      var li = ce("li");
+      li.textContent = label;
+      if (cls) li.className = cls;
+      li.onclick = function () { fn(); closeMenu(); };
+      el.appendChild(li);
+    }
+    if (isImageFile(path)) addItem("Просмотр", "", function () { loadPreview(path); });
+    else if (isTextFile(path)) addItem("Правка", "", function () { editor.loadUrl(path); });
+    addItem("Скачать", "", function () { loadDownload(path); });
+    addItem("Удалить", "danger", function () {
+      if (!confirm("Удалить " + path + "?")) return;
+      var formData = new FormData();
+      formData.append("path", path);
+      requests.add("DELETE", "/edit", formData, function (status, responseText) {
+        if (status != 200) {
+          setStatus(describeHttpError(status, responseText), "err");
+          return;
+        }
+        setStatus("Удалено: " + path, "ok");
+        refresh();
+      });
+    });
+  }
+  function showContextMenu(event, path) {
+    closeMenu();
+    var menu = ce("ul");
+    menu.className = "cm";
+    menu.style.left = event.clientX + "px";
+    menu.style.top = event.clientY + "px";
+    fillFileMenu(menu, path);
+    document.body.appendChild(menu);
+    setTimeout(function () {
+      document.addEventListener("click", function hide(e) {
+        if (!menu.contains(e.target)) {
+          closeMenu();
+          document.removeEventListener("click", hide);
+        }
+      });
+    }, 0);
+  }
+  function createTreeLeaf(name, size) {
+    var path = filePath(name);
+    var leaf = ce("li");
+    leaf.dataset.path = path;
+    var label = ce("span");
+    label.className = "name";
+    label.textContent = path.replace(/^\//, "");
+    var sz = ce("span");
+    sz.className = "size";
+    sz.textContent = formatSize(size);
+    leaf.appendChild(label);
+    leaf.appendChild(sz);
+    leaf.onclick = function () {
+      if (isTextFile(path)) editor.loadUrl(path);
+      else if (isImageFile(path)) loadPreview(path);
+    };
+    leaf.oncontextmenu = function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      showContextMenu(e, path);
+    };
+    return leaf;
+  }
+  function addList(items) {
+    sortByKey(items, "name");
+    treeRoot.innerHTML = "";
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type === "file") treeRoot.appendChild(createTreeLeaf(items[i].name, items[i].size));
+    }
+  }
+  function refresh() {
+    requests.add("GET", "/edit", { list: "/" }, function (status, responseText) {
+      if (status != 200) {
+        setStatus(describeHttpError(status, responseText), "err");
+        return;
+      }
+      addList(JSON.parse(responseText));
+      markActive(ge("editor-filename").value);
+    });
+  }
+  this.refreshPath = function () { refresh(); };
+  this.markActive = markActive;
+  refresh();
+  return this;
+}
+
+function createEditor(element, file, lang, theme) {
+  function getLangFromFilename(filename) {
+    var ext = contentExt(filename);
+    if (ext === "htm") return "html";
+    if (ext === "js") return "javascript";
+    if (ext === "h" || ext === "c" || ext === "cpp" || ext === "ino" || ext === "pde") return "c_cpp";
+    if (ext === "txt" || ext === "hex" || ext === "conf" || ext === "csv") return "plain";
+    if (ext === "lua" || ext === "css" || ext === "scss" || ext === "php" ||
+        ext === "html" || ext === "json" || ext === "xml" || ext === "ini") return ext;
+    return "plain";
+  }
+  if (typeof file === "undefined") file = "/index.htm.gz";
+  if (typeof lang === "undefined") lang = getLangFromFilename(file);
+  if (typeof theme === "undefined") theme = aceTheme();
+  var type = lang === "c_cpp" ? "text/plain" : "text/" + lang;
+  try { ace.require("ace/ext/language_tools"); } catch (e) {}
+  var editor = ace.edit(element);
+  editor.setOptions({
+    enableBasicAutocompletion: true,
+    enableSnippets: true,
+    enableLiveAutocompletion: true
+  });
+  var dirty = false;
+  var loadGeneration = 0;
+  function setDirty(on) {
+    dirty = !!on;
+    ge("btn-save").dataset.dirty = dirty ? "1" : "0";
+  }
+  editor.confirmDiscard = function () {
+    return !dirty || confirm("Есть несохранённые изменения. Открыть другой файл?");
+  };
+  async function httpPost(filename, data, mime) {
+    if (isGzipFile(filename)) {
+      try {
+        data = await compressGzip(data);
+        mime = "application/gzip";
+      } catch (error) {
+        setStatus("Не удалось упаковать gzip: " + error.message, "err");
+        return;
+      }
+    }
+    var formData = new FormData();
+    formData.append("data", new Blob([data], { type: mime }), filename);
+    requests.add("POST", "/edit", formData, function (status, responseText) {
+      if (status != 200) {
+        setStatus(describeHttpError(status, responseText), "err");
+        return;
+      }
+      setDirty(false);
+      if (responseText.indexOf("UPLOADED, LUA RELOAD NOT QUEUED: ") === 0) {
+        setStatus("Сохранено; Lua не применён: " + filename, "");
+      } else {
+        setStatus("Сохранено: " + filename, "ok");
+      }
+    });
+  }
+  function httpGet(theUrl, generation) {
+    var gzip = isGzipFile(theUrl);
+    requests.add("GET", "/edit", { edit: theUrl }, async function (status, response) {
+      var responseText = typeof response === "string"
+        ? response
+        : new TextDecoder().decode(response || new ArrayBuffer(0));
+      if (status == 200 && gzip) {
+        try {
+          responseText = await decompressGzip(response);
+        } catch (error) {
+          status = 500;
+          responseText = "Не удалось распаковать gzip: " + error.message;
+        }
+      }
+      if (generation !== loadGeneration) return;
+      if (status != 200) {
+        setStatus(describeHttpError(status, responseText), "err");
+        return;
+      }
+      ge("preview").style.display = "none";
+      ge("editor").style.display = "block";
+      editor.setValue(responseText);
+      editor.clearSelection();
+      setDirty(false);
+      file = theUrl;
+      ge("editor-filename").value = file;
+      lang = getLangFromFilename(file);
+      type = lang === "c_cpp" ? "text/plain" : "text/" + lang;
+      if (lang !== "plain") editor.getSession().setMode("ace/mode/" + lang);
+      else editor.getSession().setMode("ace/mode/text");
+      var treeNav = ge("tree");
+      var active = treeNav && treeNav.querySelector(".tvu");
+      if (active) {
+        var items = active.querySelectorAll("li");
+        for (var i = 0; i < items.length; i++) {
+          items[i].classList.toggle("is-active", items[i].dataset.path === file);
+        }
+      }
+      setStatus("");
+    }, gzip ? "arraybuffer" : "");
+  }
+  if (lang !== "plain") editor.getSession().setMode("ace/mode/" + lang);
+  editor.setTheme("ace/theme/" + theme);
+  editor.$blockScrolling = Infinity;
+  editor.getSession().setUseSoftTabs(true);
+  editor.getSession().setTabSize(2);
+  editor.setHighlightActiveLine(true);
+  editor.setShowPrintMargin(false);
+  editor.on("change", function () { setDirty(true); });
+  editor.commands.addCommand({
+    name: "saveCommand",
+    bindKey: { win: "Ctrl-S", mac: "Command-S" },
+    exec: function () { httpPost(file, editor.getValue() + "", type); },
+    readOnly: false
+  });
+  editor.loadUrl = function (filename, confirmed) {
+    if (!confirmed && !editor.confirmDiscard()) return;
+    loadGeneration++;
+    httpGet(filename, loadGeneration);
+  };
+  window.addEventListener("beforeunload", function (e) {
+    if (!dirty) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+  return editor;
+}
+
+function onBodyLoad() {
+  if (typeof ace === "undefined" || typeof ace.edit !== "function") {
+    setStatus("Не загрузился Ace 1.44.0 (нужен интернет или локальный /ace.js)", "err");
+    return;
+  }
+  SamovarApp.initTheme();
+  var vars = {};
+  window.location.href.replace(/[?&]+([^=&]+)=([^&]*)/gi, function (m, key, value) { vars[key] = value; });
+  var editor = createEditor("editor", vars.file, vars.lang, vars.theme);
+  window.samovarAce = editor;
+  var tree = createTree("tree", editor);
+  createFileUploader(tree, editor);
+  if (typeof vars.file === "undefined") vars.file = "/index.htm.gz";
+  editor.loadUrl(vars.file);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.44.0/ace.min.js" integrity="sha384-awj15LyQFNOkL94NhJ0EEH9En00b0Toh1WOLAwpTnYY45w1aVce0uz8hhK4eIfTR" crossorigin="anonymous" charset="utf-8" onerror="this.onerror=null;this.src='/ace.js'"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.44.0/ext-language_tools.min.js" integrity="sha384-qGlaiyaj+CZOMRwSc/LAHiU5AsqxWgyaIoYvTuq9NctWi7EiMwcUKt81+Q3hRh9A" crossorigin="anonymous"></script>
+<script>
+(function waitAce(n) {
+  if (typeof ace !== "undefined" && typeof ace.edit === "function") {
+    onBodyLoad();
+    return;
+  }
+  if (n >= 40) {
+    onBodyLoad();
+    return;
+  }
+  setTimeout(function () { waitAce(n + 1); }, 50);
+})(0);
+</script>
+</body>
+</html>

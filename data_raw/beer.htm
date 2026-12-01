@@ -1,0 +1,686 @@
+<!--#include head_boilerplate.htm-->
+  <link rel="stylesheet" href="style.css?v=7.00u9">
+  <title>Самовар</title>
+
+  <script type="application/json" id="samovar_lua_btn_list"></script>
+  <script src="app.js?v=build"></script>
+  <script>
+    // ==================== POWER UNIT ===================================================================
+<!--#include power_unit_hidden.htm-->
+<!--#include power_unit_runtime_vars.htm-->
+    var HeaterPowerOn = false;
+    // предел прошивки: program_io.h program_parse_beer_device - время вкл/выкл мешалки
+    // хранится в uint16_t (0..UINT16_MAX)
+    var PROGRAM_BACKUP_VERSION = 1;
+    var beerMixerStepperAvailable = false;
+    var beerPumpStepperAvailable = false;
+
+    function programBackupError(message) {
+      SamovarApp.notify('Ошибка файла программы: ' + message, 1);
+    }
+
+    function loadFile (e) {
+      var file = e;
+      var reader = new FileReader();
+      reader.onload = function() {
+        var text = String(reader.result || '');
+        var program = text;
+        var description = null;
+        if (/^\s*\{/.test(text)) {
+          var backup;
+          try {
+            backup = JSON.parse(text);
+          } catch (error) {
+            programBackupError('повреждён JSON.');
+            return;
+          }
+          if (!backup || backup.version !== PROGRAM_BACKUP_VERSION ||
+              typeof backup.program !== 'string' || typeof backup.description !== 'string') {
+            programBackupError('неподдерживаемый формат.');
+            return;
+          }
+          if (SamovarApp.descriptionByteLength(backup.description) > 250) {
+            programBackupError('описание длиннее 250 байт.');
+            return;
+          }
+          program = backup.program;
+          description = backup.description;
+        }
+        var element = document.getElementById("prg");
+        while (element.firstChild) {
+          element.removeChild(element.firstChild);
+        }
+        document.getElementById('WProgram').value = program;
+        if (description !== null) document.getElementById('Descr').value = description;
+        glcalcnum = false;
+        getProgram();
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function SaveProgramToFile () {
+      var filename = 'programbackup.txt';
+      var description = document.getElementById('Descr').value;
+      if (SamovarApp.descriptionByteLength(description) > 250) {
+        programBackupError('описание длиннее 250 байт.');
+        return;
+      }
+      var text = JSON.stringify({
+        version: PROGRAM_BACKUP_VERSION,
+        program: document.getElementById('WProgram').value,
+        description: description
+      }, null, 2);
+
+      var pom = document.createElement('a');
+      pom.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+      pom.setAttribute('download', filename);
+
+      pom.style.display = 'none';
+      document.body.appendChild(pom);
+
+      pom.click();
+
+      document.body.removeChild(pom);
+    }
+
+
+    // Правила строк - те же, что в SamovarApp.beerRowTypeOk и в прошивке (program_io.h).
+    var PROGRAM_ROW_RULES = {
+      M: '«Темп. закладки солода» - нужна температура больше 0, время 0',
+      C: '«Охлаждение» - нужна температура больше 0, время 0',
+      F: '«Брожение» - нужна температура больше 0 (время 0 - держать бесконечно)',
+      P: '«Пауза» - нужны температура и время больше 0',
+      B: '«Кипячение» - нужно время больше 0, температура 0',
+      W: '«Ожидание» - температура и время должны быть 0',
+      L: '«Lua Скрипт» - нужны файл .lua и тайм-аут от 1 до 65535 сек, температура и датчик 0',
+      A: '«Автотюнинг» - нужна температура больше 0, время 0, без мешалки'
+    };
+
+    // Возвращает причину, по которой программа не принимается, или '' если всё верно.
+    function program_error (str) {
+      if (str.trim() == "") return '';
+      var arrayOfStrings = str.split("\n");
+      for (var i = 0; i < arrayOfStrings.length; i++) {
+        var row = 'Строка ' + (i + 1) + ': ';
+        var line = arrayOfStrings[i].trim();
+        if (line == "") return i == arrayOfStrings.length - 1 ? '' : row + 'пустая строка внутри программы';
+        var arrayOfDelim = arrayOfStrings[i].split(";");
+        if (arrayOfDelim.length != 5) return row + 'должно быть 5 полей через «;»';
+        var type = arrayOfDelim[0];
+        var temp = Number(arrayOfDelim[1]);
+        var time = Number(arrayOfDelim[2]);
+        var sensor = Number(arrayOfDelim[4]);
+        if (type === 'L') {
+          var luaParts = arrayOfDelim[3].split('^');
+          if (temp !== 0 || !Number.isInteger(time) || time < 1 || time > 65535 ||
+              sensor !== 0 || !/\.lua$/.test(luaParts[0]) ||
+              luaParts.some(function(value) { return value === ''; })) return row + PROGRAM_ROW_RULES.L;
+          continue;
+        }
+        if (char_count(arrayOfDelim[3], "^") != 4) return row + 'поле «Устройства» должно иметь вид 0^0^0^0^0';
+        var device = arrayOfDelim[3].split("^").map(Number);
+        if (!Number.isFinite(temp) || !Number.isFinite(time) ||
+            device.length != 5 || device.some(function(v) { return !Number.isInteger(v); }) ||
+            !Number.isInteger(sensor) || sensor < 0 || sensor > 4 || time < 0) return row + 'температура, время, мешалка и датчик должны быть числами, время не меньше 0';
+        var timeMax = type === 'F' ? 43200 : 1440;
+        if (time > timeMax) return row + 'время не больше ' + timeMax + ' минут';
+        var noDevice = device.every(function(v) { return v === 0; });
+        var scheduledDevice = SamovarApp.beerScheduledDeviceValid(device);
+        if (!(noDevice || scheduledDevice)) return row + 'проверьте устройство и время работы';
+        if (!SamovarApp.beerRowTypeOk(type, temp, time, noDevice, sensor)) return row + (PROGRAM_ROW_RULES[type] || 'неизвестный тип «' + type + '»');
+      }
+      return '';
+    }
+
+    function check_program (str) {
+      return program_error(str) === '';
+    }
+
+    // Программы 6.x писали «Устройства» в 4 поля: тип^скорость^работа^пауза. В 7.00 их 5:
+    // тип^обороты I2C-мешалки^мл/ч I2C-насоса^работа^пауза. Скорость старой мешалки на реле
+    // не влияла, поэтому обороты и насос становятся 0 - работа через реле.
+    function convert_legacy_program () {
+      var area = document.getElementById('WProgram');
+      var converted = 0;
+      var lines = area.value.split("\n").map(function(line) {
+        var fields = line.split(";");
+        if (fields.length != 5) return line;
+        var device = fields[3].split("^");
+        if (device.length != 4 || device.some(function(v) { return v.trim() === '' || !Number.isFinite(Number(v)); })) return line;
+        fields[3] = [device[0], '0', '0', device[2], device[3]].join("^");
+        converted++;
+        return fields.join(";");
+      });
+      if (!converted) return;
+      area.value = lines.join("\n");
+      SamovarApp.notify("Программа переведена из формата 6.x, строк: " + converted + ". Проверьте мешалку и насос.", 1);
+    }
+
+    // Сообщает причину отказа; true - программа верна.
+    function program_ok_or_notify () {
+      convert_legacy_program();
+      var err = program_error(document.getElementById('WProgram').value);
+      if (err) SamovarApp.notify("Ошибка программы. " + err, 1);
+      return !err;
+    }
+
+
+    async function set_program () {
+      document.getElementById("WProgram").value = document.getElementById("WProgram").value.replaceAll(",", ".");
+      if (!program_ok_or_notify()) return;
+      try {
+        let result = await SamovarApp.postProgram(document.forms.mainform);
+        if (!result.ok) { SamovarApp.notify(result.err || 'Программа не установлена', 0); return; }
+        SamovarApp.notify("Программа сохранена.", 2);
+      } catch (e) {
+        SamovarApp.notify('Ошибка сети: ' + e, 0);
+      }
+    };
+
+
+    async function sendvoltage () {
+      return await SamovarApp.sendPowerCommand('Voltage', pwr_unit, powerInputMax);
+    };
+
+    function renderTelemetry(myObj) {
+        {
+          document.getElementById('SteamTemp').innerHTML = myObj.SteamTemp.toFixed(1);
+          document.getElementById('PipeTemp').innerHTML = myObj.PipeTemp.toFixed(1);
+          document.getElementById('WaterTemp').innerHTML = myObj.WaterTemp.toFixed(1);
+          document.getElementById('TankTemp').innerHTML = myObj.TankTemp.toFixed(1);
+          document.getElementById('ACPTemp').innerHTML = myObj.ACPTemp.toFixed(1);
+          document.getElementById('WthdrwlProgress').innerHTML = myObj.WthdrwlProgress;
+          if (myObj.PrgType === "P") myObj.PrgType = "Пауза; "
+          else if (myObj.PrgType === "M") myObj.PrgType = "Темп. закладки солода; "
+          else if (myObj.PrgType === "B") myObj.PrgType = "Кипячение; "
+          else if (myObj.PrgType === "C") myObj.PrgType = "Охлаждение; "
+          else if (myObj.PrgType === "W") myObj.PrgType = "Ожидание; "
+          else if (myObj.PrgType === "F") myObj.PrgType = "Брожение; "
+          else if (myObj.PrgType === "A") myObj.PrgType = "Автотюнинг; "
+          else if (myObj.PrgType === "L") myObj.PrgType = "Lua; "
+          document.getElementById('Status').textContent = myObj.PrgType + myObj.Status;
+
+          SamovarApp.renderTelemetryCommon(myObj);
+          SamovarApp.renderI2cPumpStatus(myObj);
+          if (myObj.PowerOn == 1) {
+            document.getElementById('power').value = 'Выключить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-danger-bg');
+            HeaterPowerOn = true;
+          } else {
+            document.getElementById('power').value = 'Включить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-active-bg');
+            HeaterPowerOn = false;
+          }
+
+          // [Пиво 02.09 C2] Пауза пива не сводится к PauseOn (тот только для
+          // ректификации) - учитываем и BeerManualPause, как index.htm учитывает PauseOn.
+          var beerPaused = myObj.PauseOn == 1 || myObj.BeerManualPause == 1;
+          if (beerPaused) {
+            document.getElementById('pause').value = 'Продолжить';
+            document.getElementById('pause').style.backgroundColor = SamovarApp.cssVar('--state-active-bg');
+          } else {
+            document.getElementById('pause').value = 'Пауза';
+            document.getElementById('pause').style.backgroundColor = SamovarApp.cssVar('--accent');
+          }
+
+        }
+    };
+
+    function calc_program () {
+      // Текст строится из строк таблицы. Старый текст здесь НЕ проверяем: пока строку
+      // заполняют по одному полю, он неизбежно неверен (тип «Пауза» с ещё пустым временем),
+      // и проверка навсегда запирала бы правку полей. Проверка - при установке программы.
+      var t = document.getElementsByClassName("prgline");
+      var k, s;
+      s = "";
+      for (i = 1; i < t.length; i++) {
+        k = t[i].childNodes;
+        for (j = 1; j < 6; j++) {
+          if (j == 4 && k[1].value !== 'L') {
+            if (k[j].value == "") k[j].value = "0^0^0^0^0";
+            if (char_count(k[j].value, "^") != 4) k[j].value = "0^0^0^0^0";
+          }
+          s = s + k[j].value + ";";
+        }
+        s = s.slice(0, -1);
+        s = s + "\n";
+      }
+      document.getElementById('WProgram').value = s;
+      set_num();
+    }
+
+    function set_num () {
+      var e = document.getElementById("prg").childNodes;
+      var a;
+      for (i = 1; i < e.length; i++) {
+        a = e[i].childNodes[0];
+        a.innerText = "";
+        if (i < 10) a.innerText = "0";
+        a.innerText = a.innerText + i;
+        var rowActions = e[i].getElementsByClassName("program-row-action");
+        if (rowActions.length === 2) {
+          rowActions[0].setAttribute("aria-label", "Добавить строку после " + a.innerText);
+          rowActions[1].setAttribute("aria-label", "Удалить строку " + a.innerText);
+        }
+      }
+    }
+
+    function removeLine (ln) {
+      var prg = document.getElementById("prg").childNodes.length;
+      if (prg < 3) return;
+      var prgline = document.getElementById(ln);
+      prgline.remove();
+      calc_program();
+    }
+
+    function addLine (obj, s) {
+      //var s = "B;100;0.1;5;0.00;120";
+      var arr = s.split(";");
+
+      var dl = document.createElement("div");
+      dl.className = "prgline";
+      dl.id = "prgln" + _lnIdx;
+
+      var num = document.createElement("label");
+      num.className = "prglabel";
+      num.id = "beer-program-row-" + _lnIdx;
+      dl.appendChild(num);
+
+      num.insertAdjacentHTML("afterend", '<select id="ptype' + _lnIdx + '" name="ptype' + _lnIdx + '" aria-labelledby="beer-program-row-' + _lnIdx + ' beer-program-col-type" onchange="set_bgcolor(' + _lnIdx + ')"><option value="P">Пауза</option><option value="M">Темп. закладки солода&nbsp;&nbsp;</option><option value="B">Кипячение</option><option value="C">Охлаждение</option><option value="W">Ожидание</option><option value="F">Брожение</option><option value="A">Автотюнинг</option><option value="L">Lua Скрипт</option></select>');
+
+      //  var ptype = dl.getElementsByName("ptype");
+      //  ptype[0].value = arr[0];
+
+      var ptemp = document.createElement("input");
+      ptemp.type = "text";
+      ptemp.id = "ptemp" + _lnIdx;
+      ptemp.name = "ptemp" + _lnIdx;
+      ptemp.setAttribute("aria-labelledby", "beer-program-row-" + _lnIdx + " beer-program-col-temperature");
+      ptemp.value = arr[1];
+      ptemp.setAttribute("onchange", "calc_program();");
+      dl.appendChild(ptemp);
+
+      var ptime = document.createElement("input");
+      ptime.type = "text";
+      ptime.id = "ptime" + _lnIdx;
+      ptime.name = "ptime" + _lnIdx;
+      ptime.setAttribute("aria-labelledby", "beer-program-row-" + _lnIdx + " beer-program-col-time");
+      ptime.value = arr[2];
+      ptime.setAttribute("onchange", "calc_program();");
+      dl.appendChild(ptime);
+
+      var pmixer = document.createElement("input");
+      pmixer.type = "text";
+      pmixer.id = "pmixer" + _lnIdx;
+      pmixer.name = "pmixer" + _lnIdx;
+      pmixer.setAttribute("aria-labelledby", "beer-program-row-" + _lnIdx + " beer-program-col-mixer");
+      pmixer.value = arr[3];
+      pmixer.setAttribute("width", "70");
+      pmixer.readOnly = true;
+      var luaRowIndex = _lnIdx;
+      pmixer.addEventListener("focus", function () {
+        if (document.getElementById('ptype' + luaRowIndex).value === 'L') {
+          SamovarApp.openLuaProgramModal(pmixer, ptime, calc_program);
+        }
+        else SamovarApp.openDeviceScheduleModal(pmixer, calc_program,
+          beerMixerStepperAvailable, beerPumpStepperAvailable);
+      });
+      dl.appendChild(pmixer);
+
+      pmixer.insertAdjacentHTML("afterend", '<select id="dt' + _lnIdx + '" name="dt' + _lnIdx + '" aria-labelledby="beer-program-row-' + _lnIdx + ' beer-program-col-sensor" onchange="calc_program()">' + SamovarApp.beerSensorOptionHtml() + '</select>');
+
+      var plus = document.createElement("button");
+      plus.type = "button";
+      plus.className = "program-row-action";
+      plus.setAttribute("onclick", "addLine('prgln" + _lnIdx + "','W;0;0;;0')");
+<!--#include plus_minus_icons.htm-->
+      if (!obj) {
+        var prg = document.getElementById("prg");
+        prg.appendChild(dl);
+      } else {
+        prg = document.getElementById(obj);
+        prg.after(dl);
+      }
+
+      var p = "ptype" + _lnIdx;
+      var ptype = document.getElementById(p);
+      ptype.value = arr[0];
+      dl.dataset.programType = arr[0];
+
+      p = "dt" + _lnIdx;
+      ptype = document.getElementById(p);
+      ptype.value = arr[4];
+
+      set_bgcolor(_lnIdx);
+
+      _lnIdx++;
+      calc_program();
+    }
+
+    function getProgram () {
+      if (!program_ok_or_notify()) return;
+      var e = document.getElementById("prg");
+      e.insertAdjacentHTML("afterbegin", '<div class="prgline" id="hdr"><label class="tooltip">№</label>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<label id="beer-program-col-type" class="tooltip">Тип программы</label>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<label id="beer-program-col-temperature" class="tooltip">Темп<span class="tooltiptext">Задается для программ "Пауза", "Охлаждение", "Темп. закладки солода" и "Брага"</span></label>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<label id="beer-program-col-time" class="tooltip">Время<span class="tooltiptext">Задается в минутах для программ "Пауза", "Кипячение" и "Брожение" (у брожения 0 - держать бесконечно, максимум 43200 - 30 суток)</span></label>&nbsp;&nbsp;&nbsp;<label id="beer-program-col-mixer" class="tooltip">Мешалка<span class="tooltiptext">Управление мешалкой</span></label><label id="beer-program-col-sensor" class="tooltip">Датчик темп.<span class="tooltiptext">Выбор датчика температуры для управления нагревом</span></label></div>');
+      SamovarApp.enhanceTooltips();
+      var p = document.getElementById("WProgram");
+      var varr = p.value.split("\n");
+      for (z = 0; z < varr.length; z++) {
+        if (varr[z] != "") addLine(false, varr[z]);
+      }
+    }
+
+    function set_bgcolor (obj) {
+      var l = document.getElementById("prgln" + obj);
+      var t = document.getElementById("ptype" + obj).value;
+      let color = 'black';
+      if (t == "M") {color = "background-color: #FFFF00;";}
+      else if (t == "B") {color = "background-color: #FF6347;";}
+      else if (t == "C") {color = "background-color: #00BFFF;";}
+      else if (t == "P") {color = "background-color: #FFA500;";}
+      else if (t == "W") {color = "background-color: #98FB98;";}
+      else if (t == "F") {color = "background-color: #DACEFF;";}
+      else if (t == "L") {color = "background-color: #3498DB;";}
+      else if (t == "A") {color = "background-color: #FF3838;";}
+      var changedToLua = t === 'L' && l.dataset.programType !== 'L';
+      if (changedToLua) {
+        document.getElementById('ptemp' + obj).value = '0';
+        document.getElementById('ptime' + obj).value = '1';
+        document.getElementById('pmixer' + obj).value = '';
+        document.getElementById('dt' + obj).value = '0';
+      }
+      l.dataset.programType = t;
+      color += "color: #17212B; border-color: #17212B;";
+      l.setAttribute("style", color);
+      var e = l.childNodes;
+      for (q = 0; q < e.length; q++) {
+		e[q].setAttribute("style", color);
+      }
+      calc_program();
+    }
+
+
+    
+    function sendwaterpwm () {
+      return SamovarApp.sendNumericCommand('watert', 'PWM', {
+        label: 'ШИМ насоса воды', integer: true, min: 0, max: 1023
+      });
+    };
+
+    function sliderChange () {
+      document.getElementById('PWMt').value = document.getElementById('PWM').value;
+      return sendwaterpwm();
+    }
+
+    function changetxtpwm () {
+      var result = SamovarApp.readNumericInput('PWMt', {
+        label: 'ШИМ насоса воды', integer: true, min: 0, max: 1023
+      });
+      if (!result) return false;
+      document.getElementById('PWM').value = result.text;
+      return sliderChange();
+    }
+    
+    function char_count(str, ch) {
+      counter = 0;
+      for (let i = 0; i < str.length; i++) {
+       if (str[i] === ch) counter++;
+      }
+      return counter;
+    }
+
+    function applyBeerBootstrap(data) {
+      if (!check_program(data.program)) throw new Error('неверный формат программы.');
+      beerMixerStepperAvailable = data.i2cSteppers.some(function (device) {
+        return device.present && (device.address & 1);
+      });
+      beerPumpStepperAvailable = data.i2cSteppers.some(function (device) {
+        return device.present && !(device.address & 1);
+      });
+      pwr_unit = data.powerUnit;
+      powerInputMax = data.heaterMaxPower;
+      document.body.setAttribute('data-beer-brew-order', data.beerBrewOrder);
+      document.getElementById('WProgram').value = data.program;
+      document.getElementById('Descr').value = data.description;
+      document.getElementById('samovar_lua_btn_list').textContent = JSON.stringify(data.luaButtonList);
+      SamovarApp.applySensorColor('SteamTemp', data.steamColor);
+      SamovarApp.applySensorColor('PipeTemp', data.pipeColor);
+      SamovarApp.applySensorColor('WaterTemp', data.waterColor);
+      SamovarApp.applySensorColor('TankTemp', data.tankColor);
+      SamovarApp.applySensorColor('ACPTemp', data.acpColor);
+      document.getElementById('version').textContent = data.version;
+      document.getElementById('i2cStepperTab').style.display = data.i2cStepperVisible ? 'inline-block' : 'none';
+      document.getElementById('i2cPumpTab').style.display = data.i2cPumpVisible ? 'inline-block' : 'none';
+      document.getElementById('PWM').min = String(data.pwmLow);
+      document.getElementById('PWM').value = String(data.pwmValue);
+      document.getElementById('pwmLowTick').value = String(data.pwmLow);
+    }
+
+    window.onload = async function() {
+      if (!await SamovarApp.loadUiBootstrap(applyBeerBootstrap)) return;
+      SamovarApp.startTelemetryPage(renderTelemetry, {
+        threshold: 3,
+        onReady: function() {
+          setPowerUnit();
+          SamovarApp.addLuaButtons();
+          var hint = document.getElementById('beer-order-hint');
+          if (hint) {
+            var order = SamovarApp.beerBrewOrder(SamovarApp.currentBeerBrewOrderId());
+            hint.textContent = 'Варочный порядок из настроек: ' + order.label + '. ' + order.hint;
+          }
+          getProgram();
+          SamovarApp.enhanceTooltips(); // страховка: getProgram() выше может выйти раньше своего вызова enhanceTooltips() при ошибке в WProgram; заодно ловит статичные подсказки (модалка мешалки)
+        },
+        storeMessageHistory: true,
+        dynamicThemeTitle: false,
+        implicitSystemTheme: false
+      });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+      document.getElementById("WProgram").addEventListener("change", function(event) {
+        if (!program_ok_or_notify()) return;
+        var element = document.getElementById("prg");
+        while (element.firstChild) {
+          element.removeChild(element.firstChild);
+        }
+        getProgram();
+      });
+    });
+
+</script>
+</head>
+
+<body data-beer-brew-order="" data-scheme="beer">
+
+<!--#include ui_header_open.htm-->
+      <input type='button' class="tablinks active" onclick="SamovarApp.openTab(event, 'Main');" value="Затирание" aria-pressed="true">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Prog');" value="Программа" aria-pressed="false">
+      <input id='beerRecipesTab' type='button' class="tablinks" onclick='if (SamovarApp.confirmLeave()) location.href="brewxml.htm";' value="Рецепты">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Other');" value="Дополнительно" aria-pressed="false">
+      <input id='i2cStepperTab' type='button' class="tablinks" onclick="if (SamovarApp.confirmLeave()) location.href='/i2cstepper.htm';" value="I2CStepper" style="display: none;">
+      <input id='i2cPumpTab' type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'I2CPump');" value="Внешний насос" style="display: none;" aria-pressed="false">
+<!--#include ui_header_close.htm-->
+
+<div id="overlay"></div>
+  <form action='none' onsubmit='return false' name="mainform" id="mainform" class="mode-form">
+
+    <div id="Main" class="tabcontent" style="display: block;" aria-hidden="false">
+      <div class="stage">
+        <h1><span id='Status'></span> <small>шаг <span data-tele="_lineOf"></span></small></h1>
+        <div><div class="progress"><i data-width="_progress"></i></div></div>
+        <div class="meta">
+          <span>Прогресс шага <b><span id='WthdrwlProgress'></span>&#37;</b></span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="col col-left">
+          <section class="card sec-actions">
+            <h2>Действия</h2>
+            <div class="actions">
+              <input id='power' type='button' name='power' class="button" value='Включить нагрев' onclick='if (HeaterPowerOn && !confirm("Выключить нагрев?")) return false; SamovarApp.sendCommand("power=" + (HeaterPowerOn ? "0" : "1")); return false;'>
+              <div class="btn-row stack">
+                <!-- [Пиво 02.09 C2] Пауза/продолжить - как index.htm -->
+                <input id='pause' type='button' name='pause' class="button" value='Пауза' onclick='SamovarApp.sendCommand("pause=1");'>
+                <input id='start' type='button' name='start' class="button primary" value='Далее' onclick='if (!confirm("Перейти к следующей программе?")) return false; SamovarApp.sendCommand("start=1"); return false;'>
+              </div>
+              <div class="btn-row">
+                <input id='chart' type='button' name='chart' class="button secondary" value='График' onclick='if (SamovarApp.confirmLeave()) location.href="chart.htm"'>
+                <input id='setup' type='button' name='setup' class="button secondary" value='Настройки' onclick='if (SamovarApp.confirmLeave()) location.href="setup.htm"'>
+              </div>
+            </div>
+          </section>
+
+          <section class="card sec-key key">
+            <h2>Ключевое</h2>
+            <div class="key-row">
+              <div class="key-item"><div class="k">Котёл</div><div class="v"><span data-tele="TankTemp" data-fmt="2"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Уставка шага</div><div class="v"><span data-tele="_lineTemp"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Время шага</div><div class="v"><span data-tele="_lineTime"></span></div></div>
+              <div class="key-item"><div class="k">Мешалка</div><div class="v v-text" data-tele="_mixerOn"></div></div>
+            </div>
+          </section>
+
+          <section class="card sec-sensors">
+            <h2>Датчики</h2>
+            <div class="sensors">
+<!--#include ui_sensors_top.htm-->
+<!--#include ui_sensors_rest.htm-->
+            </div>
+          </section>
+        </div>
+
+        <div class="col col-center">
+<!--#include scheme_kettle.htm-->
+        </div>
+
+        <div class="col col-right">
+          <section class="card sec-program">
+            <h2>Текущий шаг · <span data-tele="_lineOf"></span></h2>
+            <div class="line-card">
+              <div class="line-head"><span class="line-type" data-tele="_lineName"></span></div>
+              <div class="progress"><i data-width="_progress"></i></div>
+              <div class="kv" style="margin-top: 8px;">
+                <div><div class="k">Температура</div><div class="v"><span data-tele="_lineTemp"></span><u>°C</u></div></div>
+                <div><div class="k">Время</div><div class="v"><span data-tele="_lineTime"></span></div></div>
+              </div>
+              <div class="next"><span class="k">Следующий</span><span data-tele="_next"></span></div>
+            </div>
+          </section>
+
+          <section class="card sec-control" id="PWR">
+            <h2>Регулятор</h2>
+            <div id='regulator'>
+              <div class="kv">
+                <div><div class="k"><span id='power_current'>Текущее</span></div><div class="v"><span id='current_power_volt'></span><u id='power_unit_current'></u></div></div>
+                <div><div class="k"><span id='power_target'>Целевое</span></div><div class="v"><span id='target_power_volt'></span><u id='power_unit_target'></u></div></div>
+                <div><div class="k">Режим</div><div class="v v-text"><span id='current_power_mode'></span></div></div>
+                <div><div class="k">Мощность</div><div class="v"><span class='dvcs' id='current_power_line' style="padding: 0; margin: 0;"><span id='current_power_p'></span><u>Вт</u></span></div></div>
+              </div>
+            </div>
+            <div id='VoltH2' class="field" style="visibility: hidden; position: absolute;">
+              <label class="text" id='set_power_label' for="Voltage" style="margin: 0;"></label>
+              <input name='Voltage' id='Voltage' type='text' inputmode='decimal' value=''>
+              <input id='SetVoltage' type='button' name='SetVoltage' onclick='sendvoltage();' class="button">
+            </div>
+          </section>
+
+          <section class="card sec-pressure">
+            <h2>Насос</h2>
+            <div id='WaterH2'>
+              <div class="field" style="margin-top: 0; flex-wrap: wrap;">
+                <span id="pump-speed-label">Скорость насоса:</span>
+                <input name='PWM' id='PWM' type='range' min="0" max="1023" value='0' list="tickmarks" onchange='sliderChange();' aria-labelledby="pump-speed-label" style="flex: 1; width: auto; min-width: 0;">
+                <datalist id="tickmarks">
+                  <option id='pwmLowTick' value="0">
+                  <option value="300">
+                  <option value="500">
+                  <option value="700">
+                  <option value="900">
+                  <option value="1023">
+                </datalist>
+                <input id='PWMt' type='text' inputmode='decimal' name='PWMt' value='' onchange='changetxtpwm();' aria-labelledby="pump-speed-label" style="width: 80px; flex: 0 0 auto;">
+              </div>
+            </div>
+          </section>
+
+<!--#include ui_sys_line.htm-->
+        </div>
+      </div>
+
+    </div>
+    <div id="Prog" class="tabcontent panel" aria-hidden="true">
+      <div class="text">Программа затирки:</div>
+      <p id="beer-order-hint" class="dvcs" style="margin: 0.5em 0;"></p>
+      <div class="prg" id="prg"></div>
+      <details class="spoiler">
+        <summary>Описание программы затирки:</summary>
+        <div class="spoiler-content">
+          <div><label for="WProgram">Текст программы затирки:</label></div>
+          <textarea cols="40" rows="7" id='WProgram' name='WProgram'></textarea>
+          <div class='dvcs'>
+            <p><span>Параметры программы затирания: Тип программы;Температура;Время;Устройства;Датчик</span></p>
+            <p><span>&nbsp;</span></p>
+            <p><span>M - malt application temp (температура закладки солода), P - pause (пауза при заданной температуре),</span></p>
+            <p><span>B - boil (кипячение и засыпка хмеля в конце), C - cool (охлаждение до заданной температуры),</span></p>
+            <p><span>W - wait (режим ожидания, ничего не делает до смены строки программы)</span></p>
+            <p><span>F - ferment (ферментирование; время 0 - держать температуру бесконечно, время в минутах - перейти к следующей строке по его истечении; ручная пауза выключает и нагрев, и охлаждение до продолжения).</span></p>
+            <p><span>L - Lua скрипт: все параметры строки должны быть нулевыми. Вход ждёт подтверждённый запуск Lua-job, выход ждёт его остановку; ошибка Lua останавливает варку.</span></p>
+            <p><span>Варочный порядок (All-in-one / HERMS / RIMS) задаётся в Настройках, вкладка «Пиво». Импорт BeerXML подставляет датчик и насос из этого порядка; TYPE шага (Infusion/Temperature/Decoction) берётся из рецепта.</span></p>
+            <p><span>&nbsp;</span></p>
+            <p><span>Пример программы отбора:</span></p>
+            <p><span>M;45.00;0;1^20^0^1^1;0</span></p>
+            <p><span>P;60.00;1;1^20^0^1^1;0</span></p>
+            <p><span>W;0.00;0;1^20^0^1^1;0</span></p>
+            <p><span>B;0.00;1;1^20^0^1^1;0</span></p>
+            <p><span>C;30.00;0;1^20^0^1^1;0</span></p>
+            <p><span>&nbsp;</span></p>
+            <p><span>&nbsp;</span></p>
+            <p><span>Описание устройств: предпоследнее поле имеет вид 3^-100^1200^30^10, где</span></p>
+            <p><span>3 — мешалка и насос; -100 — 100 об/мин со сменой направления после паузы; 1200 — скорость шагового I2C-насоса в мл/ч; 30 — работа, сек; 10 — пауза, сек.</span></p>
+            <p><span>Первое число — устройство: 1 — мешалка, 2 — насос, 3 — оба устройства.</span></p>
+            <p><span>Второе число: 0 — мешалка на реле 1 I2CStepper, другое значение — обороты шаговой мешалки. Отрицательное значение включает смену направления после каждой паузы.</span></p>
+            <p><span>Третье число: 0 — насос на реле 1 I2CStepper, больше 0 — скорость шагового I2C-насоса в мл/ч. Мешалку и насос нельзя одновременно назначить на реле 1. Четвёртое и пятое — время работы и паузы в секундах.</span></p>
+          </div>
+        </div>
+      </details>
+      <details class="spoiler">
+        <summary>Описание программы затирки в текстовом формате для сохранения в облаке:</summary>
+        <div class="spoiler-content">
+          <div><label for="Descr">Описание программы затирки:</label></div>
+          <textarea cols="40" rows="5" id='Descr' name='Descr' maxlength='250'></textarea>
+        </div>
+      </details>
+      <hr style="margin-bottom: 20px !important; margin-top: 20px !important;">
+      <div class="btn-cell" style="margin: 0 auto;">
+        <input id='saveform' type='button' name='saveform' value='Сохранить программу' onclick='SaveProgramToFile();' class="button">
+      </div>
+
+      <div class="file-upload-control btn-cell" style="margin: 0 auto;">
+        <label for="fileToLoad" class="button custom-file-upload" style="margin-left: 0px !important;">
+          <i class="fa fa-cloud-upload"></i> Загрузить программу
+        </label>
+        <input type="file" id="fileToLoad" accept="text/plain" onchange="loadFile(this.files[0])" />
+      </div>
+
+
+      <div class="container_row" style="justify-content: space-around; margin-top: 20px !important;">
+        <input id='setprogram' type='button' name='setprogram' value='Установить программу' onclick='set_program();' class="button">
+        <input id='clearprogram' type='button' value='Очистить программу' onclick='SamovarApp.clearProgram();' class="button">
+      </div>
+
+      <div class="btn-cell" style="margin: 0 auto; margin-top: 20px !important;">
+        <input id='loadprogram' type='button' name='loadprogram' value='Загрузить рецепт из XML' onclick='if (SamovarApp.confirmLeave()) location.href="brewxml.htm"' class="button">
+      </div>
+      
+<!--#include device_schedule_modal.htm-->
+
+    </div>
+
+    <div id="Other" class="tabcontent panel" aria-hidden="true">
+<!--#include lua_field.htm-->
+    </div>
+
+<!--#include i2cpump_tab.htm-->
+<!--#include lua_program_modal.htm-->
+<!--#include mode_page_footer.htm-->

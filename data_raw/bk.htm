@@ -1,0 +1,398 @@
+<!--#include head_boilerplate.htm-->
+  <link rel="stylesheet" href="style.css?v=7.00u9">
+  <title>Самовар</title>
+
+  <script type="application/json" id="samovar_lua_btn_list"></script>
+  <script src="app.js?v=build"></script>
+  <script>
+
+    // ==================== POWER UNIT ===================================================================
+<!--#include power_unit_hidden.htm-->
+<!--#include power_unit_runtime_vars.htm-->
+
+    var HeaterPowerOn = false;
+
+
+    function setBKCommand () {
+      var cmd = "startbk=";
+      if (HeaterPowerOn) {
+        if (!confirm("Выключить нагрев?")) return false;
+        cmd = cmd + "0";
+      } else {
+        cmd = cmd + "1";
+      }
+      SamovarApp.sendCommand(cmd);
+      return false;
+    }
+
+
+    function sendwaterpwm () {
+      return SamovarApp.sendNumericCommand('watert', 'PWM', {
+        label: 'ШИМ насоса воды', integer: true, min: 0, max: 1023
+      });
+    };
+
+    async function sendvoltage () {
+      return await SamovarApp.sendPowerCommand('Voltage', pwr_unit, powerInputMax);
+    };
+
+
+
+    function renderTelemetry(myObj) {
+        {
+          document.getElementById('SteamTemp').innerHTML = myObj.SteamTemp.toFixed(3);
+          document.getElementById('PipeTemp').innerHTML = myObj.PipeTemp.toFixed(3);
+          document.getElementById('WaterTemp').innerHTML = myObj.WaterTemp.toFixed(3);
+          document.getElementById('TankTemp').innerHTML = myObj.TankTemp.toFixed(3);
+          document.getElementById('ACPTemp').innerHTML = myObj.ACPTemp.toFixed(3);
+          document.getElementById('bme_pressure').innerHTML = myObj.bme_pressure.toFixed(3);
+          document.getElementById('start_pressure').innerHTML = myObj.start_pressure.toFixed(3);
+          document.getElementById('Status').textContent = myObj.Status;
+          const boilingEvidence = [
+            'ожидание подтверждения',
+            'пар — более точный критерий',
+            'царга — более точный критерий',
+            'куб + вода — менее точный алгоритм',
+            'куб — менее точный алгоритм',
+            'вода — менее точный алгоритм'
+          ];
+          const evidenceText = boilingEvidence[myObj.BoilingEvidence] || 'неизвестно';
+          document.getElementById('boiling_evidence').textContent =
+            myObj.BoilingEvidence === 0 && !myObj.BoilingPrecisionSensorConfigured
+              ? 'Подтверждение кипения: датчики пара/царги не настроены; используется менее точный алгоритм куб/вода'
+              : 'Подтверждение кипения: ' + evidenceText;
+          document.getElementById('boiling_evidence').dataset.precision =
+            myObj.BoilingEvidence === 1 || myObj.BoilingEvidence === 2
+              ? 'precise'
+              : 'estimated';
+          document.getElementById('WFtotalMl').innerHTML = (myObj.WFtotalMl / 1000).toFixed(2);
+          document.getElementById('WFflowRate').innerHTML = myObj.WFflowRate;
+
+          var dt = myObj.PipeTemp - myObj.SteamTemp;
+          document.getElementById('DeltaTemp').innerHTML = dt.toFixed(3);
+
+          if (myObj.WFflowRate === undefined) {
+            document.getElementById('flowsensor').style = 'visibility: hidden; position: fixed;';
+          } else {
+            document.getElementById('flowsensor').style = '';
+          }
+
+          SamovarApp.renderTelemetryCommon(myObj);
+          SamovarApp.renderI2cPumpStatus(myObj);
+          if (myObj.PowerOn == 1) {
+            document.getElementById('power').value = 'Выключить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-danger-bg');
+            HeaterPowerOn = true;
+          } else {
+            document.getElementById('power').value = 'Включить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-active-bg');
+            HeaterPowerOn = false;
+          }
+
+          // Бейдж авто-воды и кнопка "Автомат" [9c]
+          if (myObj.bk_water_auto) {
+            document.getElementById('waterAutoBadge').textContent =
+              'Вода: авто ' + myObj.bk_steam_setpoint.toFixed(1).replace('.', ',') + ' °C';
+            document.getElementById('waterAutoBtn').style.display = 'none';
+          } else {
+            document.getElementById('waterAutoBadge').textContent = 'Вода: вручную';
+            var showAuto = myObj.PowerOn == 1 && myObj.bk_steam_setpoint > 0;
+            document.getElementById('waterAutoBtn').style.display = showAuto ? '' : 'none';
+          }
+
+          // Подсказка "нужен ШИМ-насос" [9c]: без USE_WATER_PUMP поле wp_spd
+          // в /ajax не приходит вовсе - тот же приём, что и WFflowRate выше.
+          var hasPump = myObj.wp_spd !== undefined;
+          document.getElementById('WaterH2').style.display = hasPump ? '' : 'none';
+          document.getElementById('noPumpHint').style.display = hasPump ? 'none' : '';
+
+        }
+    };
+
+    function sliderChange () {
+      document.getElementById('PWMt').value = document.getElementById('PWM').value;
+      return sendwaterpwm();
+    }
+
+    function changetxtpwm () {
+      var result = SamovarApp.readNumericInput('PWMt', {
+        label: 'ШИМ насоса воды', integer: true,
+        min: Number(document.getElementById('PWM').min), max: 1023
+      });
+      if (!result) return false;
+      document.getElementById('PWM').value = result.text;
+      return sliderChange();
+    }
+
+
+
+    function applyBkBootstrap(data) {
+      document.getElementById('WProgram').value = data.program;
+      document.getElementById('Descr').value = data.description;
+      document.getElementById('samovar_lua_btn_list').textContent = JSON.stringify(data.luaButtonList);
+      SamovarApp.applySensorColor('SteamTemp', data.steamColor);
+      SamovarApp.applySensorColor('PipeTemp', data.pipeColor);
+      SamovarApp.applySensorColor('WaterTemp', data.waterColor);
+      SamovarApp.applySensorColor('TankTemp', data.tankColor);
+      SamovarApp.applySensorColor('ACPTemp', data.acpColor);
+      document.getElementById('i2cStepperTab').hidden = !data.i2cStepperVisible;
+      document.getElementById('i2cPumpTab').hidden = !data.i2cPumpVisible;
+      document.getElementById('PWM').min = data.pwmLow;
+      document.getElementById('PWM').value = data.pwmValue;
+      document.getElementById('PWMt').value = data.pwmValue;
+      document.getElementById('pwmLowTick').value = data.pwmLow;
+      pwr_unit = data.powerUnit;
+      powerInputMax = data.heaterMaxPower;
+    }
+
+    window.onload = async function() {
+      if (!await SamovarApp.loadUiBootstrap(applyBkBootstrap)) return;
+      SamovarApp.startTelemetryPage(renderTelemetry, {
+        threshold: 3,
+        onReady: function() {
+          setPowerUnit();
+          SamovarApp.addLuaButtons();
+          getProgram();
+          SamovarApp.enhanceTooltips(); // страховка на случай, если getProgram() выше ничего не вставит
+        },
+        storeMessageHistory: true,
+        dynamicThemeTitle: false,
+        implicitSystemTheme: false
+      });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var slider = document.getElementById('PWM');
+      slider.addEventListener("change", sliderChange);
+      var txt = document.getElementById('PWMt');
+      txt.value = document.getElementById('PWM').value;
+      document.getElementById("WProgram").addEventListener("change", function() {
+        var element = document.getElementById("prg");
+        while (element.firstChild) element.removeChild(element.firstChild);
+        getProgram();
+      });
+    });
+
+  </script>
+</head>
+
+
+<!-- =============================================================================================================== -->
+
+<body data-scheme="bk">
+
+<!--#include ui_header_open.htm-->
+      <input type='button' class="tablinks active" onclick="SamovarApp.openTab(event, 'Main');" value="Режим БК" aria-pressed="true">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Prog');" value="Программа" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Other');" value="Дополнительно" aria-pressed="false">
+      <input id='i2cStepperTab' type='button' class="tablinks" onclick="if (SamovarApp.confirmLeave()) location.href='/i2cstepper.htm';" value="I2CStepper" hidden>
+      <input id='i2cPumpTab' type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'I2CPump');" value="Внешний насос" hidden aria-pressed="false">
+<!--#include ui_header_close.htm-->
+
+  <form action='none' onsubmit='return false' name="mainform" id="mainform" class="mode-form">
+
+    <div id="Main" class="tabcontent" style="display: block;" aria-hidden="false">
+      <div class="stage">
+        <h1><span id='Status'></span> <small>строка <span data-tele="_lineOf"></span></small></h1>
+        <div><div class="progress"><i data-width="_progress"></i></div></div>
+        <div class="meta">
+          <span id="boiling_evidence" data-precision="estimated">Подтверждение кипения: ожидание</span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="col col-left">
+          <section class="card sec-actions">
+            <h2>Действия</h2>
+            <div class="actions">
+              <input id='power' type='button' name='power' value='Включить нагрев' onclick='return setBKCommand();' class="button">
+              <div class="btn-row">
+                <input id='chart' type='button' name='chart' value='График' onclick='if (SamovarApp.confirmLeave()) location.href="chart.htm"' class="button secondary">
+                <input id='setup' type='button' name='setup' value='Настройки' onclick='if (SamovarApp.confirmLeave()) location.href="setup.htm"' class="button secondary">
+              </div>
+            </div>
+          </section>
+
+          <section class="card sec-key key">
+            <h2>Ключевое</h2>
+            <div class="key-row">
+              <div class="key-item"><div class="k">Δ пар − царга</div><div class="v"><span data-tele="_delta" data-fmt="2" data-sign></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Уставка пара</div><div class="v"><span data-tele="bk_steam_setpoint" data-fmt="1"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Куб</div><div class="v"><span data-tele="TankTemp" data-fmt="2"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Вода</div><div class="v"><span data-tele="WaterTemp" data-fmt="1"></span><u>°C</u></div></div>
+            </div>
+          </section>
+
+          <section class="card sec-sensors">
+            <h2>Датчики</h2>
+            <div class="sensors">
+<!--#include ui_sensors_top.htm-->
+              <div class="sensor"><i style="background: var(--border-card)"></i><span class="name">&#916; пар − царга</span><span class="val" style="color: var(--text-strong);"><span id='DeltaTemp'></span><u>°C</u></span></div>
+<!--#include ui_sensors_rest.htm-->
+            </div>
+          </section>
+        </div>
+
+        <div class="col col-center">
+<!--#include scheme_bk.htm-->
+        </div>
+
+        <div class="col col-right">
+          <section class="card sec-program">
+            <h2>Текущая строка · <span data-tele="_lineOf"></span></h2>
+            <div class="line-card">
+              <div class="line-head"><span class="line-type" data-tele="_lineName"></span><span class="line-cap" data-tele="_lineCapText"></span></div>
+              <div class="kv" style="margin-top: 8px;">
+                <div><div class="k">Значение строки</div><div class="v"><span data-tele="_lineValue"></span></div></div>
+                <div><div class="k">Напряжение строки</div><div class="v"><span data-tele="_linePower"></span><u>В</u></div></div>
+                <div><div class="k">Т пара по строке</div><div class="v"><span data-tele="_lineSteam"></span><u>°C</u></div></div>
+                <div><div class="k">Отобрано</div><div class="v"><span data-tele="VolumeAll"></span><u>мл</u></div></div>
+              </div>
+              <div class="next"><span class="k">Следующая</span><span data-tele="_next"></span></div>
+            </div>
+          </section>
+
+          <section class="card sec-control" id="PWR">
+            <h2>Регулятор</h2>
+            <div id='regulator'>
+              <div class="kv">
+                <div><div class="k"><span id='power_current'>Текущее</span></div><div class="v"><span id='current_power_volt'></span><u id='power_unit_current'></u></div></div>
+                <div><div class="k"><span id='power_target'>Целевое</span></div><div class="v"><span id='target_power_volt'></span><u id='power_unit_target'></u></div></div>
+                <div><div class="k">Режим</div><div class="v v-text"><span id='current_power_mode'></span></div></div>
+                <div><div class="k">Мощность</div><div class="v"><span class='dvcs' id='current_power_line' style="padding: 0; margin: 0;"><span id='current_power_p'></span><u>Вт</u></span></div></div>
+              </div>
+            </div>
+            <div id='VoltH2' class="field">
+              <label class="text" id='set_power_label' for="Voltage" style="margin: 0;"></label>
+              <input name='Voltage' id='Voltage' type='text' inputmode='decimal' value=''>
+              <input id='SetVoltage' type='button' name='SetVoltage' onclick='sendvoltage();' class="button">
+            </div>
+          </section>
+
+          <section class="card sec-extra">
+            <h2>Вода охлаждения</h2>
+            <div id='WaterH2'>
+              <div class="field" style="margin-top: 0; flex-wrap: wrap;">
+                <span id="pump-speed-label">Скорость насоса:</span>
+                <input name='PWM' id='PWM' type='range' min="0" max="1023" value='0' list="tickmarks" onchange='sliderChange();' aria-labelledby="pump-speed-label" style="flex: 1; width: auto; min-width: 0;">
+                <datalist id="tickmarks">
+                  <option id="pwmLowTick" value="0">
+                  <option value="300">
+                  <option value="500">
+                  <option value="700">
+                  <option value="900">
+                  <option value="1023">
+                </datalist>
+                <input id='PWMt' type='text' inputmode='decimal' name='PWMt' value='' onchange='changetxtpwm();' aria-labelledby="pump-speed-label" style="width: 80px; flex: 0 0 auto;">
+              </div>
+              <div class="field" id="waterAutoRow">
+                <span class="status-line" id="waterAutoBadge">Вода: вручную</span>
+                <div id='waterAutoBtn' class="btn-cell" style="display:none;">
+                  <input type='button' value='Автомат' class="button secondary" onclick="SamovarApp.sendCommand('waterauto=1');">
+                </div>
+              </div>
+            </div>
+            <div class="hint" id="noPumpHint" style="display:none;">Нужен ШИМ-насос для управления водой со страницы.</div>
+          </section>
+
+          <section class="card sec-pressure">
+            <h2>Давление</h2>
+            <div class="kv">
+              <div><div class="k">Атмосферное</div><div class="v"><span id='bme_pressure'></span><u>мм рт.ст.</u></div></div>
+              <div><div class="k">В начале</div><div class="v"><span id='start_pressure'></span><u>мм рт.ст.</u></div></div>
+            </div>
+          </section>
+
+<!--#include ui_sys_line.htm-->
+        </div>
+      </div>
+
+    </div>
+
+    <div id="Prog" class="tabcontent panel" aria-hidden="true">
+      <div class="text" style="margin-top: 1em; margin-bottom: 1em">Программа БК:</div>
+      <script>var PROGRAM_STEAM_COLUMN = true;</script>
+<!--#include program_table_dist.htm-->
+      <div>
+
+        <div style="border: 1px dashed var(--border-dashed); border-radius: 8px; padding: 1em; margin-top: 1em; margin-bottom: 1em; background-color: var(--bg-program-panel)">
+
+          <details class="spoiler">
+          <summary>Описание программы БК в текстовом формате для сохранения в облаке:</summary>
+            <div class="spoiler-content">
+              <div><label for="Descr">Описание программы БК:</label></div>
+              <textarea cols="40" rows="5" id='Descr' name='Descr' maxlength='250'></textarea>
+            </div>
+          </details>
+
+          <details class="spoiler">
+          <summary>Программа БК:</summary>
+            <div class="spoiler-content">
+              <div><label for="WProgram">Текст программы БК:</label></div>
+              <textarea cols="40" rows="5" id='WProgram' name='WProgram'></textarea>
+              <ul>
+                <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.3em">
+                  Тип программы
+                  <div style="font-size: 1em; font-weight: normal; font-style: normal; margin-left: 0.7em;">
+                    <div>
+                      <span style="font-weight: bold;"> T </span> - режим по температуре в кубе
+                    </div>
+                    <div>
+                      <span style="font-weight: bold;"> S </span> - режим по относительному изменению содержания спирта в кубе
+                    </div>
+                    <div>
+                      <span style="font-weight: bold;"> A </span> - режим по абсолютному изменению содержания спирта в кубе
+                    </div>
+                    <div>
+                      <span style="font-weight: bold;"> P </span> - режим по абсолютному изменению содержания спирта в паре
+                    </div>
+                    <div>
+                      <span style="font-weight: bold;"> R </span> - режим по относительному изменению содержания спирта в паре
+                    </div>
+                  </div>
+                </li>
+                <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.9em">
+                  Значение (зависит от типа программы): температура, абсолютное значение спиртуозности (в °) или для S/R — доля от начальной спиртуозности строго между 0 и 1, границы не включены
+                </li>
+                <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.9em">
+                  Номер ёмкости — переключается не сразу, а в момент, когда сработает условие ЭТОЙ строки (фактически задаёт ёмкость для СЛЕДУЮЩЕЙ строки)
+                </li>
+                <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.9em">
+                  Напряжение — применяется в момент срабатывания условия ЭТОЙ строки. 0 — не менять текущее значение регулятора. Если это ПЕРВАЯ строка программы с ненулевым напряжением — она обязана быть абсолютным значением (больше 40 В; для регулятора в ваттах — больше 400 Вт), иначе нагрев в разгоне может незаметно выключиться. Значения в примере ниже — в вольтах
+                </li>
+                <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.9em">
+                  Т пара — уставка охлаждения дефлегматора на этой строке, 0 — вода вручную (насос не трогается автоматикой), 30..100 — держать пар около этой температуры (°C) шаговым регулятором
+                </li>
+              </ul>
+
+              <div style="border: 1px dashed var(--border-dashed); border-radius: 8px; padding: 1em;
+      margin-top: 1em; margin-bottom: 1em; margin-right: 3em; margin-left: 3em;
+      font-size: 1.2em; font-weight: bold; background-color: var(--bg-program-example)">
+                Пример программы БК (файл <a href="program_bk.txt">program_bk.txt</a>):
+                <div style="font-size: 1em; font-weight: normal; font-style: normal; margin-left: 1em; padding-top: 1em;">
+                  <div>T;78;1;190;70</div>
+                  <div>T;90;2;0;78</div>
+                  <div>T;93;2;0;0</div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+      </div>
+
+      <div class="container_row" style="justify-content: space-around; align-items: center; margin-top: 2em; margin-bottom: 1em">
+        <input id='setprogram' type='button' name='setprogram' value='Установить программу' onclick='set_program();' class="button">
+        <input id='clearprogram' type='button' value='Очистить программу' onclick='SamovarApp.clearProgram();' class="button">
+      </div>
+    </div>
+
+    <div id="Other" class="tabcontent panel" aria-hidden="true">
+<!--#include flowsensor_readout.htm-->
+<!--#include lua_field.htm-->
+
+    </div>
+
+<!--#include i2cpump_tab.htm-->
+<!--#include lua_program_modal.htm-->
+<!--#include mode_page_footer.htm-->

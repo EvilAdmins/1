@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        
+        
+        
+        <link rel="shortcut icon" href="../img/favicon.ico">
+        <title>Samovar.ino - Samovar</title>
+        <link href="../css/bootstrap.min.css" rel="stylesheet">
+        <link href="../css/fontawesome.min.css" rel="stylesheet">
+        <link href="../css/brands.min.css" rel="stylesheet">
+        <link href="../css/solid.min.css" rel="stylesheet">
+        <link href="../css/v4-font-face.min.css" rel="stylesheet">
+        <link href="../css/base.css" rel="stylesheet">
+        <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" >
+        <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css" disabled>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script>hljs.highlightAll();</script> 
+    </head>
+
+    <body>
+        <div class="navbar fixed-top navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="../index.html">Samovar</a>
+                <!-- Expander button -->
+                <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <!-- Expanded navigation -->
+                <div id="navbar-collapse" class="navbar-collapse collapse">
+                        <!-- Main navigation -->
+                        <ul class="nav navbar-nav">
+                            <li class="nav-item">
+                                <a href="../index.html" class="nav-link">Главная</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../architecture.html" class="nav-link">Архитектура</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../runtime.html" class="nav-link">Запуск</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../dependencies.html" class="nav-link">Зависимости</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../testing.html" class="nav-link">Тестирование</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../conventions.html" class="nav-link">Соглашения</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../glossary.html" class="nav-link">Глоссарий</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Конфигурация проекта</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../configs/index.html" class="dropdown-item">Обзор</a>
+</li>
+                                    
+<li>
+    <a href="../configs/files/debug__cfg.html" class="dropdown-item">debug.cfg</a>
+</li>
+                                    
+<li>
+    <a href="../configs/files/debug_custom__json.html" class="dropdown-item">debug_custom.json</a>
+</li>
+                                    
+<li>
+    <a href="../configs/files/platformio__ini.html" class="dropdown-item">platformio.ini</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle active" aria-current="page" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Модули</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="index.html" class="dropdown-item">Обзор</a>
+</li>
+                                    
+  <li class="dropdown-submenu">
+    <a href="#" class="dropdown-item">/data</a>
+    <ul class="dropdown-menu">
+            
+<li>
+    <a href="data/beer__htm.html" class="dropdown-item">beer.htm</a>
+</li>
+            
+<li>
+    <a href="data/bk__htm.html" class="dropdown-item">bk.htm</a>
+</li>
+            
+<li>
+    <a href="data/brewxml__htm.html" class="dropdown-item">brewxml.htm</a>
+</li>
+            
+<li>
+    <a href="data/calibrate__htm.html" class="dropdown-item">calibrate.htm</a>
+</li>
+            
+<li>
+    <a href="data/chart__htm.html" class="dropdown-item">chart.htm</a>
+</li>
+            
+<li>
+    <a href="data/distiller__htm.html" class="dropdown-item">distiller.htm</a>
+</li>
+            
+<li>
+    <a href="data/edit__htm.html" class="dropdown-item">edit.htm</a>
+</li>
+            
+<li>
+    <a href="data/index__htm.html" class="dropdown-item">index.htm</a>
+</li>
+            
+<li>
+    <a href="data/nbk__htm.html" class="dropdown-item">nbk.htm</a>
+</li>
+            
+<li>
+    <a href="data/program__htm.html" class="dropdown-item">program.htm</a>
+</li>
+            
+<li>
+    <a href="data/setup__htm.html" class="dropdown-item">setup.htm</a>
+</li>
+            
+<li>
+    <a href="data/style__css.html" class="dropdown-item">style.css</a>
+</li>
+    </ul>
+  </li>
+                                    
+<li>
+    <a href="beer__h.html" class="dropdown-item">beer.h</a>
+</li>
+                                    
+<li>
+    <a href="BK__h.html" class="dropdown-item">BK.h</a>
+</li>
+                                    
+<li>
+    <a href="Blynk__ino.html" class="dropdown-item">Blynk.ino</a>
+</li>
+                                    
+<li>
+    <a href="column_math__h.html" class="dropdown-item">column_math.h</a>
+</li>
+                                    
+<li>
+    <a href="crash_handler__h.html" class="dropdown-item">crash_handler.h</a>
+</li>
+                                    
+<li>
+    <a href="crash_handler__ino.html" class="dropdown-item">crash_handler.ino</a>
+</li>
+                                    
+<li>
+    <a href="distiller__h.html" class="dropdown-item">distiller.h</a>
+</li>
+                                    
+<li>
+    <a href="font__h.html" class="dropdown-item">font.h</a>
+</li>
+                                    
+<li>
+    <a href="FS__ino.html" class="dropdown-item">FS.ino</a>
+</li>
+                                    
+<li>
+    <a href="I2CStepper__h.html" class="dropdown-item">I2CStepper.h</a>
+</li>
+                                    
+<li>
+    <a href="impurity_detector__h.html" class="dropdown-item">impurity_detector.h</a>
+</li>
+                                    
+<li>
+    <a href="logic__h.html" class="dropdown-item">logic.h</a>
+</li>
+                                    
+<li>
+    <a href="lua__h.html" class="dropdown-item">lua.h</a>
+</li>
+                                    
+<li>
+    <a href="Menu__ino.html" class="dropdown-item">Menu.ino</a>
+</li>
+                                    
+<li>
+    <a href="mod_rmv__ino.html" class="dropdown-item">mod_rmv.ino</a>
+</li>
+                                    
+<li>
+    <a href="mod_rmvk__h.html" class="dropdown-item">mod_rmvk.h</a>
+</li>
+                                    
+<li>
+    <a href="nbk__h.html" class="dropdown-item">nbk.h</a>
+</li>
+                                    
+<li>
+    <a href="NVS_Manager__ino.html" class="dropdown-item">NVS_Manager.ino</a>
+</li>
+                                    
+<li>
+    <a href="partition_manager__py.html" class="dropdown-item">partition_manager.py</a>
+</li>
+                                    
+<li>
+    <a href="pumppwm__h.html" class="dropdown-item">pumppwm.h</a>
+</li>
+                                    
+<li>
+    <a href="Samovar__h.html" class="dropdown-item">Samovar.h</a>
+</li>
+                                    
+<li>
+    <a href="Samovar__ino.html" class="dropdown-item active" aria-current="page">Samovar.ino</a>
+</li>
+                                    
+<li>
+    <a href="Samovar_ini__h.html" class="dropdown-item">Samovar_ini.h</a>
+</li>
+                                    
+<li>
+    <a href="Samovar_pin__h.html" class="dropdown-item">Samovar_pin.h</a>
+</li>
+                                    
+<li>
+    <a href="sensorinit__h.html" class="dropdown-item">sensorinit.h</a>
+</li>
+                                    
+<li>
+    <a href="SPIFFSEditor__h.html" class="dropdown-item">SPIFFSEditor.h</a>
+</li>
+                                    
+<li>
+    <a href="WebServer__ino.html" class="dropdown-item">WebServer.ino</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../changes.html" class="nav-link">Изменения</a>
+                            </li>
+                        </ul>
+
+                    <ul class="nav navbar-nav ms-md-auto">
+                        <li class="nav-item">
+                            <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#mkdocs_search_modal">
+                                <i class="fa fa-search"></i> Search
+                            </a>
+                        </li>
+                            <li class="nav-item">
+                                <a rel="prev" href="Samovar__h.html" class="nav-link">
+                                    <i class="fa fa-arrow-left"></i> Previous
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a rel="next" href="Samovar_ini__h.html" class="nav-link">
+                                    Next <i class="fa fa-arrow-right"></i>
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="row">
+                    <div class="col-md-3"><div class="navbar-expand-md bs-sidebar hidden-print affix" role="complementary">
+    <div class="navbar-header">
+        <button type="button" class="navbar-toggler collapsed" data-bs-toggle="collapse" data-bs-target="#toc-collapse" title="Table of Contents">
+            <span class="fa fa-angle-down"></span>
+        </button>
+    </div>
+
+    
+    <div id="toc-collapse" class="navbar-collapse collapse card bg-body-tertiary">
+        <ul class="nav flex-column">
+            
+            <li class="nav-item" data-bs-level="1"><a href="#samovar" class="nav-link">Samovar</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+        </ul>
+    </div>
+</div></div>
+                    <div class="col-md-9" role="main">
+
+<h1 id="samovar">Samovar</h1>
+<p>Модуль представляет собой комплексное программное обеспечение для управления самоваром на базе ESP32 с поддержкой множества датчиков, интерфейсов и режимов работы (дистилляция, пивоварение и др.). Он включает в себя логику управления температурой, уровнем воды, работой шагового двигателя, а также поддержку веб-интерфейса, OTA-обновлений и Blynk. Архитектура модуля построена на использовании асинхронных серверов, PID-регулирования, EEPROM/NVS-хранилища профилей и обработки внешних событий через прерывания.</p>
+<p>Ключевые структуры данных
+Samovar — Основной класс управления состоянием и режимами работы самовара
+Preferences — Хранилище параметров в NVS (Non-Volatile Storage)
+GyverPID — PID-регулятор для точного управления температурой
+SimpleStringQueue — Очередь строк для асинхронной отправки сообщений</p>
+<hr />
+<p>void stopService(void)
+Останавливает таймер управления шаговым двигателем
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void startService(void)
+Запускает таймер с периодом, заданным шаговым двигателем, для управления его движением
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void IRAM_ATTR StepperTicker(void)
+Обработчик прерывания для тика шагового двигателя; вызывается по таймеру
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void IRAM_ATTR WFpulseCounter(void)
+Считает импульсы от датчика потока воды (если включён USE_WATERSENSOR)
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void IRAM_ATTR isrWHLS_TICK(void)
+Обработчик прерывания для датчика уровня головы (при использовании USE_HEAD_LEVEL_SENSOR)
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void triggerGetClock(void *parameter)
+Задача FreeRTOS для периодического получения точного времени через NTP
+Аргументы
+parameter — указатель на параметры задачи (не используется)
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void load_profile_nvs()
+Загружает профиль настроек из NVS (Preferences) в текущее состояние системы
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void migrate_from_eeprom()
+Выполняет миграцию данных настроек из устаревшего EEPROM в NVS при первом запуске
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void setupMenu()
+Инициализирует и настраивает меню на LCD-дисплее с использованием библиотеки LiquidMenu
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void WebServerInit(void)
+Инициализирует асинхронный веб-сервер с обработчиками API, статических файлов и OTA
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void encoder_getvalue()
+Считывает состояние энкодера и обновляет текущий фокус меню или значение параметра
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void menu_calibrate()
+Запускает режим калибровки датчиков (температуры, уровня и др.) через меню
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void set_body_temp()
+Устанавливает целевую температуру корпуса самовара в зависимости от режима
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void distiller_finish()
+Завершает процесс дистилляции: останавливает нагрев, сохраняет данные, отправляет уведомления
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void beer_finish()
+Завершает процесс пивоварения: останавливает процессы, сохраняет результаты, уведомляет пользователя
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void change_samovar_mode()
+Переключает текущий режим работы самовара (дистилляция, пиво, выключено и т.д.)
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void verbose_print_reset_reason()
+Выводит в Serial подробную информацию о причине последнего сброса ESP32
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void set_alarm()
+Активирует сигнализацию (звуковую или визуальную) при достижении критических условий
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>void menu_switch_focus()
+Переключает фокус между элементами меню на дисплее
+Аргументы
+нет
+Возвращает
+нет
+Исключения
+нет</p>
+<hr />
+<p>float get_steam_alcohol(float t)
+Рассчитывает ожидаемую крепость пара (в %) по температуре дистиллята
+Аргументы
+t — температура пара в градусах Цельсия
+Возвращает
+Оценка крепости пара в процентах (0–100)
+Исключения
+нет</p>
+<hr />
+<p>float get_alcohol(float t)
+Рассчитывает текущую крепость дистиллята по температуре (на основе калибровочной кривой)
+Аргументы
+t — температура в градусах Цельсия
+Возвращает
+Оценка крепости в процентах
+Исключения
+нет</p>
+<hr />
+<p>String http_sync_request_get(String url)
+Выполняет синхронный HTTP GET-запрос по указанному URL
+Аргументы
+url — адрес для запроса
+Возвращает
+Тело ответа в виде строки
+Исключения
+нет</p>
+<hr />
+<p>class Samovar
+Основной класс управления самоваром: режимы, датчики, исполнительные устройства
+Поля
+mode — текущий режим работы (дистилляция, пиво и т.д.)
+targetTemp — целевая температура
+currentTemp — текущая температура от датчика
+isHeating — флаг активности нагрева
+profile — активный профиль настроек
+Методы
+void begin() — инициализирует все подсистемы самовара
+void update() — обновляет состояние системы (температура, меню, PID)
+void setMode(int m) — устанавливает режим работы
+void handleTemperature() — обрабатывает данные с датчиков температуры
+void controlHeater() — управляет включением/выключением нагрева на основе PID</p>
+<hr />
+<p>class GyverPID
+PID-регулятор для точного управления температурой нагрева
+Поля
+setpoint — целевое значение (температура)
+input — текущее значение (с датчика)
+output — выходное значение (управление нагревателем)
+Kp, Ki, Kd — коэффициенты PID
+Методы
+void setCoefficients(float p, float i, float d) — задаёт коэффициенты регулятора
+float compute() — вычисляет новое значение выхода на основе входа и уставки
+void setDirection(bool direction) — задаёт направление регулирования (прямое/обратное)</p>
+<hr />
+<p>class SimpleStringQueue
+Очередь строк для асинхронной обработки сообщений (например, уведомлений)
+Поля
+maxStrings — максимальное количество строк в очереди
+maxLength — максимальная длина одной строки
+Методы
+bool push(String &amp;str) — добавляет строку в очередь; возвращает false при переполнении
+String pop() — извлекает строку из очереди; возвращает пустую строку, если очередь пуста
+bool isEmpty() — возвращает true, если очередь пуста</p>
+<hr />
+<p>void triggerSysTicker(void *parameter)
+Краткий запуск системного тикера для периодических проверок и обновлений
+Аргументы
+parameter — Указатель на параметры задачи (не используется)
+Возвращает
+Ничего не возвращает (бесконечный цикл задачи FreeRTOS)
+Исключения
+Нет исключений</p>
+<hr />
+<p>void handleSystemTasks()
+Основная функция обработки фоновых системных операций: переподключение, отправка сообщений, задержки
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>class lua
+Интерфейс выполнения пользовательских Lua-скриптов
+Поля
+btn_script — Скрипт, запускаемый по событию кнопки
+loop_lua_fl — Флаг активации циклического выполнения скрипта
+show_lua_script — Флаг вывода скрипта в лог
+Методы
+String Lua_dostring(String *script) — Выполняет Lua-скрипт и возвращает результат или сообщение об ошибке</p>
+<hr />
+<p>String append_data()
+Формирует строку данных для логирования с текущими показаниями датчиков
+Аргументы
+Нет аргументов
+Возвращает
+Строка с разделёнными запятыми значениями датчиков и временем
+Исключения
+Нет исключений</p>
+<hr />
+<p>void SendMsg(const char* msg, uint8_t msgType)
+Помещает сообщение в очередь на отправку внешним сервисам (Blynk и др.)
+Аргументы
+msg — Текст сообщения
+msgType — Тип сообщения (например, ALARM_MSG)
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>void update_heat_loss_calculation()
+Обновляет расчёт теплопотерь во время нагрева на основе текущих данных температуры и энергопотребления
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>void get_current_power()
+Измеряет текущее энергопотребление (напряжение, ток, мощность) при наличии соответствующего датчика
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>void DS_getvalue()
+Считывает текущие значения с датчиков температуры по шине 1-Wire
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>void BME_getvalue(bool force)
+Считывает данные с датчика BME (температура, влажность, давление)
+Аргументы
+force — Принудительное измерение, игнорируя кэш
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>void pressure_sensor_get()
+Считывает значение давления с цифрового датчика (XGZ, MPX и др.)
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>String format_float(float value, int decimalPlaces)
+Форматирует число с плавающей точкой в строку с заданным количеством знаков после запятой
+Аргументы
+value — Значение для форматирования
+decimalPlaces — Количество знаков после запятой
+Возвращает
+Отформатированная строка
+Исключения
+Нет исключений</p>
+<hr />
+<p>String urlEncode(String str)
+Кодирует строку в формат URL-encoding (процентное кодирование)
+Аргументы
+str — Исходная строка
+Возвращает
+Закодированная строка
+Исключения
+Нет исключений</p>
+<hr />
+<p>void start_lua_script()
+Запускает выполнение циклического Lua-скрипта, если включён флаг loop_lua_fl
+Аргументы
+Нет аргументов
+Возвращает
+Ничего не возвращает
+Исключения
+Нет исключений</p>
+<hr />
+<p>float get_steam_alcohol(float sensorTemp)
+Возвращает оценку крепости пара на основе температуры датчика
+Аргументы
+sensorTemp — температура датчика (в градусах Цельсия)
+Возвращает
+Оценка крепости пара в процентах (0–100)
+Исключения
+нет</p>
+<hr />
+<p>String format_float(float value, uint8_t decimals)
+Форматирует число с плавающей точкой в строку с заданным числом знаков после запятой
+Аргументы
+value — форматируемое значение
+decimals — количество знаков после запятой
+Возвращает
+Строка с отформатированным числом
+Исключения
+нет</p>
+<hr />
+<p>void check_alarm()
+Проверяет критические параметры в режиме ректификации и при необходимости отключает нагрев
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Аварийное отключение нагрева при превышении температурных или других порогов</p>
+<hr />
+<p>void check_alarm_distiller()
+Проверяет критические параметры в режиме дистилляции и при необходимости отключает нагрев
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Аварийное отключение нагрева при превышении температурных или других порогов</p>
+<hr />
+<p>void check_alarm_bk()
+Проверяет критические параметры в режиме БК и при необходимости отключает нагрев
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Аварийное отключение нагрева при превышении температурных или других порогов</p>
+<hr />
+<p>void check_alarm_nbk()
+Проверяет критические параметры в режиме НБК и при необходимости отключает нагрев
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Аварийное отключение нагрева при превышении температурных или других порогов</p>
+<hr />
+<p>void check_alarm_beer()
+Проверяет критические параметры в режиме пивоварения и при необходимости отключает нагрев
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Аварийное отключение нагрева при превышении температурных или других порогов</p>
+<hr />
+<p>class ImpurityDetector
+Детектирует появление примесей по изменению температурного тренда
+Поля
+currentTrend — текущее значение тренда изменения температуры (град/мин)
+detectorStatus — статус детектора (0=норма, 1=обнаружена примесь)
+Методы
+void update(float currentTemp, float deltaTime) — обновляет состояние детектора на основе текущей температуры и прошедшего времени
+float getTrend() — возвращает текущее значение температурного тренда
+uint8_t getStatus() — возвращает статус обнаружения примеси</p>
+<hr />
+<p>void setup()
+Инициализирует аппаратные и программные компоненты системы при запуске устройства.
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void loop()
+Основной цикл управления устройством, выполняющийся в задаче FreeRTOS.
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>class Stepper
+Управляет шаговым двигателем, отвечающим за регулировку подачи воды.
+Поля
+enablePin — номер пина включения драйвера двигателя
+stepPin — номер пина шага
+dirPin — номер пина направления
+Методы
+void enable() — включает питание двигателя
+void disable() — отключает питание двигателя
+void setSpeed(int speed) — устанавливает скорость вращения (в шагах в секунду)
+void step() — выполняет один шаг двигателя
+void setDirection(bool dir) — задаёт направление вращения (true — вперёд)
+void tick() — обновляет состояние двигателя по таймеру</p>
+<hr />
+<p>class Button
+Обрабатывает ввод с кнопки с поддержкой антидребезга и различных типов нажатий.
+Поля
+pin — номер пина кнопки
+type — тип подтяжки (HIGH_PULL или LOW_PULL)
+debounceTime — время антидребезга в миллисекундах
+Методы
+void setType(uint8_t type) — устанавливает тип подтяжки пина
+void setDebounce(uint32_t ms) — задаёт время антидребезга
+void setTickMode(uint8_t mode) — устанавливает режим опроса (ручной или автоматический)
+void tick() — обновляет состояние кнопки
+bool isPress() — возвращает true, если кнопка нажата
+bool isClick() — возвращает true при одиночном клике
+bool isHold() — возвращает true при удержании кнопки</p>
+<hr />
+<p>class Encoder
+Обрабатывает сигналы с энкодера для определения направления и количества поворотов.
+Поля
+pin1 — первый сигналовой пин энкодера
+pin2 — второй сигналовой пин энкодера
+Методы
+void tick() — обновляет состояние энкодера
+int8_t getDirection() — возвращает направление поворота (-1 — против часовой, 1 — по часовой, 0 — нет движения)
+int32_t getCount() — возвращает суммарное количество шагов поворота</p>
+<hr />
+<p>void StepperTicker()
+Обработчик прерывания по таймеру для управления шагами двигателя.
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void SendMsg(const String &amp;msg, uint8_t msgType)
+Отправляет сообщение указанного типа (например, тревогу) через систему оповещения.
+Аргументы
+msg — текст сообщения
+msgType — тип сообщения (например, ALARM_MSG)
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>bool check_I2C_device(uint8_t addr)
+Проверяет наличие устройства по указанному I2C-адресу.
+Аргументы
+addr — I2C-адрес устройства
+Возвращает
+true, если устройство отвечает, иначе false
+Исключения
+Нет</p>
+<hr />
+<p>void read_config()
+Считывает конфигурацию устройства из NVS и заполняет структуру SamSetup.
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void save_profile()
+Сохраняет текущую конфигурацию из структуры SamSetup в NVS.
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void reset_migration_flag()
+Сбрасывает флаг миграции в EEPROM, принудительно разрешая повторную миграцию (используется только для тестирования).
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>class WiFi
+Интерфейс управления подключением к Wi-Fi сети.
+Методы
+void mode(wifi_mode_t) — устанавливает режим работы Wi-Fi (STA, AP или комбинированный)
+bool begin() — инициирует подключение к сохранённой Wi-Fi сети
+void disconnect(bool) — отключается от сети; при false не удаляет сохранённые учётные данные
+wl_status_t status() — возвращает текущий статус подключения
+String SSID() — возвращает имя подключённой сети
+IPAddress localIP() — возвращает локальный IP-адрес в сети
+IPAddress softAPIP() — возвращает IP-адрес точки доступа
+bool softAP(const char*) — запускает режим точки доступа без пароля</p>
+<hr />
+<p>void ArduinoOTA.onStart(OTA_CALLBACK(fn))
+Регистрирует функцию-обработчик, вызываемую при начале OTA-обновления прошивки.
+Аргументы
+fn — указатель на функцию, выполняемую при старте OTA
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>bool MDNS.begin(const char* host)
+Инициализирует mDNS-резолвер, позволяя обращаться к устройству по имени (например, http://samovar.local).
+Аргументы
+host — имя хоста для регистрации в сети
+Возвращает
+true при успешной инициализации, иначе false
+Исключения
+Нет</p>
+<hr />
+<p>void ArduinoOTA.onStart(<a href=""></a> { ... })
+Обработчик начала OTA-обновления
+Аргументы
+— — Устанавливает флаг <code>ota_running</code>, отправляет событие о начале обновления, отключает сторонние сервисы (Blynk)
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void ArduinoOTA.onEnd(<a href=""></a> { ... })
+Обработчик завершения OTA-обновления
+Аргументы
+— — Сбрасывает флаг <code>ota_running</code>, отправляет событие об окончании обновления
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void ArduinoOTA.onProgress(<a href="unsigned int progress, unsigned int total"></a> { ... })
+Обработчик отображения прогресса OTA-обновления
+Аргументы
+progress — Текущее количество принятых байт
+total — Общий объём данных обновления
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void ArduinoOTA.onError(<a href="ota_error_t error"></a> { ... })
+Обработчик ошибок при OTA-обновлении
+Аргументы
+error — Код ошибки OTA (например, OTA_AUTH_ERROR, OTA_BEGIN_ERROR и др.)
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void set_power_mode(uint8_t mode)
+Управление режимом питания устройства
+Аргументы
+mode — Режим питания (например, POWER_SLEEP_MODE)
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void recvMsg(uint8_t *data, size_t len)
+Обработчик входящих сообщений через WebSerial
+Аргументы
+data — Указатель на данные сообщения
+len — Длина сообщения в байтах
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void triggerPowerStatus(void *parameter)
+Задача FreeRTOS для мониторинга параметров питания
+Аргументы
+parameter — Параметр задачи (не используется)
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void lua_init()
+Инициализация Lua-движка для выполнения пользовательских скриптов
+Аргументы
+— — Загружает и настраивает среду выполнения Lua
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void WebServerInit()
+Инициализация веб-сервера для обработки HTTP-запросов
+Аргументы
+— — Настраивает маршруты и обработчики веб-интерфейса
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void sensor_init()
+Инициализация всех подключённых датчиков (температура, уровень и др.)
+Аргументы
+— — Выполняет первоначальную настройку датчиков
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void samovar_reset()
+Сброс состояния устройства до начальных значений
+Аргументы
+— — Обнуляет флаги, таймеры и устанавливает базовые параметры
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>bool check_I2C_device(uint8_t dev_type)
+Проверка наличия I2C-устройства определённого типа
+Аргументы
+dev_type — Тип ожидаемого устройства (1 — микшер, 2 — насос)
+Возвращает
+true — Устройство найдено и отвечает
+false — Устройство не обнаружено
+Исключения
+Нет</p>
+<hr />
+<p>void get_task_stack_usage()
+Сбор и вывод информации об использовании стека задачами FreeRTOS
+Аргументы
+— — Анализирует оставшееся пространство стека для отладки
+Возвращает
+void
+Исключения
+Нет</p>
+<hr />
+<p>void bk_proc()
+Обработка логики работы с блоком конденсации (БК)
+Аргументы
+Отсутствуют
+Возвращает
+Отсутствует
+Исключения
+Отсутствуют</p>
+<hr />
+<p>void nbk_proc()
+Обработка логики работы с насадкой БК (НБК)
+Аргументы
+Отсутствуют
+Возвращает
+Отсутствует
+Исключения
+Отсутствуют</p>
+<hr />
+<p>void beer_proc()
+Выполнение процесса затирания при пивоварении
+Аргументы
+Отсутствуют
+Возвращает
+Отсутствует
+Исключения
+Отсутствуют</p>
+<hr />
+<p>void getjson(void)
+Формирует JSON-строку с текущими данными датчиков, статусов и настроек
+Аргументы
+Отсутствуют
+Возвращает
+Отсутствует
+Исключения
+Отсутствуют</p>
+<hr />
+<p>void process_buzzer()
+Управление зуммером в зависимости от текущих оповещений
+Аргументы
+Отсутствуют
+Возвращает
+Отсутствует
+Исключения
+Отсутствуют</p>
+<hr />
+<p>float get_temp_by_pressure(float startPressure, float baseTemp, float currentPressure)
+Рассчитывает температуру кипения при текущем атмосферном давлении
+Аргументы
+startPressure — начальное давление (калибровочное)
+baseTemp — базовая температура при калибровочном давлении
+currentPressure — текущее атмосферное давление
+Возвращает
+Рассчитанная температура кипения
+Исключения
+Отсутствуют</p>
+<hr />
+<p>uint32_t get_stepper_speed()
+Возвращает текущую скорость шагового двигателя в шагах в секунду
+Аргументы
+Отсутствуют
+Возвращает
+Скорость в шагах в секунду
+Исключения
+Отсутствуют</p>
+<hr />
+<p>uint32_t get_stepper_status()
+Возвращает оставшееся количество шагов до цели шагового двигателя
+Аргументы
+Отсутствуют
+Возвращает
+Оставшиеся шаги
+Исключения
+Отсутствуют</p>
+<hr />
+<p>float i2c_get_liquid_rate_by_step(uint32_t stepsPerSecond)
+Переводит скорость шагов в расход жидкости (мл/час)
+Аргументы
+stepsPerSecond — скорость в шагах в секунду
+Возвращает
+Расход жидкости в мл/час
+Исключения
+Отсутствуют</p>
+<hr />
+<p>float i2c_get_liquid_volume_by_step(uint32_t steps)
+Переводит количество шагов в объём жидкости (мл)
+Аргументы
+steps — количество шагов
+Возвращает
+Объём жидкости в мл
+Исключения
+Отсутствуют</p>
+<hr />
+<p>uint32_t get_liquid_volume()
+Возвращает текущий объём перекачанной жидкости в мл
+Аргументы
+Отсутствуют
+Возвращает
+Объём в мл
+Исключения
+Отсутствуют</p>
+<hr />
+<p>class StepperController
+Управление шаговым двигателем насоса с поддержкой позиционирования и скорости
+Поля
+targetStep — целевое положение в шагах
+currentStep — текущее положение в шагах
+speed — текущая скорость в шагах в секунду
+state — состояние (включён/выключен)
+Методы
+void setTarget(uint32_t steps) — устанавливает целевое количество шагов
+uint32_t getTarget() — возвращает целевое положение
+uint32_t getCurrent() — возвращает текущее положение
+uint32_t getSpeed() — возвращает текущую скорость
+uint8_t getState() — возвращает состояние двигателя (0=остановлен, 1=работает)</p>
+<hr />
+<p>void build_json_status()
+Формирует JSON-строку с текущими показаниями датчиков, статусами и режимами работы устройства
+Аргументы
+Нет
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void SendMsg(const String&amp; m, MESSAGE_TYPE msg_type)
+Отправляет текстовое сообщение указанного типа во внешние сервисы (Blynk)
+Аргументы
+m — текст сообщения
+msg_type — тип сообщения (тревога, предупреждение, информационное)
+Возвращает
+Нет
+Исключения
+Нет</p>
+<hr />
+<p>void WriteConsoleLog(String StringLogMsg)
+Записывает строку лога в последовательный порт и (опционально) в WebSerial, выполняя предварительную очистку спецсимволов.
+Аргументы
+StringLogMsg — Строка лога, подлежащая выводу и обработке
+Возвращает
+Нет
+Исключения
+Нет</p></div>
+            </div>
+        </div>
+
+        <footer class="col-md-12">
+            <hr>
+            <p>Documentation built with <a href="https://www.mkdocs.org/">MkDocs</a>.</p>
+        </footer>
+        <script src="../js/bootstrap.bundle.min.js"></script>
+        <script>
+            var base_url = "..",
+                shortcuts = {"help": 191, "next": 78, "previous": 80, "search": 83};
+        </script>
+        <script src="../js/base.js"></script>
+        <script src="../search/main.js"></script>
+
+        <div class="modal" id="mkdocs_search_modal" tabindex="-1" role="dialog" aria-labelledby="searchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="searchModalLabel">Search</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>From here you can search these documents. Enter your search terms below.</p>
+                <form>
+                    <div class="form-group">
+                        <input type="search" class="form-control" placeholder="Search..." id="mkdocs-search-query" title="Type search term here">
+                    </div>
+                </form>
+                <div id="mkdocs-search-results" data-no-results-text="No results found"></div>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div><div class="modal" id="mkdocs_keyboard_modal" tabindex="-1" role="dialog" aria-labelledby="keyboardModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="keyboardModalLabel">Keyboard Shortcuts</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width: 20%;">Keys</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="help shortcut"><kbd>?</kbd></td>
+                    <td>Open this help</td>
+                  </tr>
+                  <tr>
+                    <td class="next shortcut"><kbd>n</kbd></td>
+                    <td>Next page</td>
+                  </tr>
+                  <tr>
+                    <td class="prev shortcut"><kbd>p</kbd></td>
+                    <td>Previous page</td>
+                  </tr>
+                  <tr>
+                    <td class="search shortcut"><kbd>s</kbd></td>
+                    <td>Search</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div>
+
+    </body>
+</html>

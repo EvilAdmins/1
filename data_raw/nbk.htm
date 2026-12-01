@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset='utf-8'>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-store, max-age=0">
+  <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="style.css?v=7.00u11">
+  <title>Самовар</title>
+
+  <script type="application/json" id="samovar_lua_btn_list"></script>
+  <script src="app.js?v=build"></script>
+  <script>
+    
+    // ==================== POWER UNIT ===================================================================
+    var programPwrLabel = 'Напряжение';
+    var HeaterPowerOn = false;
+    function setPowerUnit () {
+      let setPowerLabel;
+      let setPowerButton;
+      let powerCurrent;
+      let powerTarget;
+      let powerUnit;
+      if (pwr_unit === 'P') {
+        setPowerLabel = 'Мощность регулятора: ';
+        setPowerButton = 'Установить мощность';
+        powerCurrent = 'Текущая мощн.: ';
+        powerTarget = 'Целевая мощн.: ';
+        powerUnit = ' Вт';
+        programPwrLabel = 'Мощность';
+        document.getElementById('current_power_line').style = 'visibility: hidden; margin: 0; padding: 0';
+      } else if (pwr_unit === 'V') {
+        setPowerLabel = 'Напряжение регулятора: ';
+        setPowerButton = 'Установить напряжение';
+        powerCurrent = 'Текущее напр.: ';
+        powerTarget = 'Целевое напр.: ';
+        powerUnit = ' V';
+        document.getElementById('current_power_line').style = 'visibility: visible';
+      } else {
+        document.getElementById('PWR').style = 'visibility: hidden; position: fixed;';
+      }
+      document.getElementById('set_power_label').innerHTML = setPowerLabel;
+      document.getElementById('SetVoltage').value = setPowerButton;
+      document.getElementById('power_current').innerHTML = powerCurrent;
+      document.getElementById('power_target').innerHTML = powerTarget;
+      document.getElementById('power_unit_current').innerHTML = powerUnit;
+      document.getElementById('power_unit_target').innerHTML = powerUnit;
+      document.getElementById('opt_power_unit').innerHTML = powerUnit;
+      document.getElementById('programPwrLabel').innerHTML = programPwrLabel;
+      document.getElementById('opt_PwrLabel').innerHTML = programPwrLabel;
+    }
+<!--#include power_unit_runtime_vars.htm-->
+
+    function check_program (str) {
+      let arrayOfStrings = str.split("\n");
+      let prevcnt = 0;
+      let ret = true;
+      let cnt;
+      for (i = 0; i < arrayOfStrings.length; i++) {
+        let arrayOfDelim = arrayOfStrings[i].split(";");
+        cnt = arrayOfDelim.length;
+        if (cnt == 1 && arrayOfDelim[0] != "" && i == arrayOfStrings.length - 1) ret = false;
+        else if (prevcnt > 0 && cnt > 1) {
+          if (prevcnt != cnt) ret = false;
+        }
+        prevcnt = cnt;
+      }
+      return ret;
+    }
+
+    function calc_program() {
+      let t = document.getElementsByClassName("prgline");
+      let s = "";
+      for (let i = 1; i < t.length; i++) {
+        let inputs = t[i].getElementsByTagName("input");
+        let type = inputs[0].value; // тип программы
+        let speed = inputs[1].value; // скорость
+        let power = inputs[2].value; // мощность
+        s += `${type};${speed};${power}\n`;
+      }
+      document.getElementById('WProgram').value = s.trim();
+      return true;
+    }
+
+
+    async function set_program () {
+      calc_program();
+      try {
+        let result = await SamovarApp.postProgram(document.forms.mainform);
+        if (!result.ok) {
+          SamovarApp.notify(result.err || 'Программа не установлена', 0);
+          return;
+        }
+        SamovarApp.notify("Программа сохранена.", 2);
+      } catch (e) {
+        SamovarApp.notify('Ошибка сети: ' + e, 0);
+      }
+    };
+
+    function getProgram() {
+      let programText = document.getElementById("WProgram").value.trim();
+      if (!programText) {
+        return true;
+      }
+      if (!check_program(programText)) {
+        SamovarApp.notify("Ошибка в программе, проверьте её!", 1);
+        return false;
+      }
+      let lines = programText.split("\n");
+      let t = document.getElementsByClassName("prgline");
+      const maxProgramLines = t.length - 1;
+      if (lines.length > maxProgramLines) {
+        SamovarApp.notify(`Программа НБК содержит ${lines.length} строк, интерфейс поддерживает ${maxProgramLines}.`, 1);
+        return false;
+      }
+      const parsedLines = [];
+      for (let i = 0; i < lines.length; i++) {
+        let parts = lines[i].split(";");
+        if (parts.length !== 3) {
+          SamovarApp.notify(`Ошибка формата программы в строке ${i+1}! Ожидается 3 значения, разделенных точкой с запятой.`, 1);
+          return false;
+        }
+        parsedLines.push(parts);
+      }
+      for (let i = 0; i < parsedLines.length; i++) {
+        let parts = parsedLines[i];
+        let inputs = t[i+1].getElementsByTagName("input");
+        inputs[0].value = parts[0]; // Тип программы
+        inputs[1].value = parts[1]; // Скорость
+        inputs[2].value = parts[2]; // Мощность
+      }
+      return true;
+    }
+
+
+    function setNBKCommand () {
+      let cmd = "startnbk=";
+      if (HeaterPowerOn) {
+        if (!confirm("Выключить нагрев?")) return false;
+        cmd = cmd + "0";
+      } else {
+        cmd = cmd + "1";
+      }
+      SamovarApp.sendCommand(cmd);
+      return false;
+    }
+
+
+    async function sendvoltage () {
+      return await SamovarApp.sendPowerCommand('Voltage', pwr_unit, powerInputMax);
+    };
+
+
+
+    // Параметр pnbk команды /command (POST) использует значения 0..9000 как коды: 0 - стоп,
+    // 8000 - уменьшить скорость на шаг подачи, 9000 - увеличить (см. control_numeric_input.h,
+    // parse_control_nbk). Это НЕ значения скорости - поле "Скорость" их и не приняло бы
+    // (там абсолютная скорость ограничена < 8000). Именованные константы вместо "магических"
+    // 8000/9000 в разметке, чтобы не путать код команды со значением.
+    const NBK_SPEED_STEP_DOWN = 8000;
+    const NBK_SPEED_STEP_UP = 9000;
+    function nbkSpeedStep (down) {
+      SamovarApp.sendCommand('pnbk=' + (down ? NBK_SPEED_STEP_DOWN : NBK_SPEED_STEP_UP));
+    }
+
+    async function sendSpeed () {
+      return await SamovarApp.sendNumericCommand('pnbk', 'Set_speed', {
+        label: 'Скорость НБК', exclusiveMin: 0, max: 8000,
+        accept: function(value) { return value < 8000; },
+        acceptMessage: 'Скорость НБК должна быть меньше 8000.'
+      }, { successMessage: 'Скорость НБК принята.' });
+    };
+
+    async function setOptimal () {
+      await SamovarApp.sendCommand('nbkopt', { successMessage: 'Параметры приняты.' });
+    };
+
+    function renderTelemetry(myObj) {
+        {
+          document.getElementById('SteamTemp').innerHTML = myObj.SteamTemp.toFixed(1);
+          document.getElementById('WaterTemp').innerHTML = myObj.WaterTemp.toFixed(1);
+          document.getElementById('TankTemp').innerHTML = myObj.TankTemp.toFixed(1);
+          document.getElementById('ACPTemp').innerHTML = myObj.ACPTemp.toFixed(1);
+          document.getElementById('Status').textContent = myObj.Status;
+          document.getElementById('opt_power_volt').innerHTML = myObj.current_power_volt;
+          document.getElementById('WFtotalMl').innerHTML = (myObj.WFtotalMl / 1000).toFixed(2);
+          document.getElementById('WFflowRate').innerHTML = myObj.WFflowRate;
+          const feedControl = myObj.ui && Array.isArray(myObj.ui.c)
+            ? myObj.ui.c.find(control => control.k === 6 && control.u === 3 && Number.isFinite(control.a))
+            : null;
+          const feedRate = feedControl ? feedControl.a.toFixed(1) : '—';
+          document.getElementById('nbkFeedRate').textContent = feedRate;
+          document.getElementById('nbkSchemeFeedRate').textContent = feedRate;
+          document.getElementById('opt_ISspd').textContent = feedRate;
+          const pressureAvailable = typeof myObj.prvl === 'number' && Number.isFinite(myObj.prvl) && myObj.prvl !== -1;
+          document.body.classList.toggle('pressure-available', pressureAvailable);
+          if (pressureAvailable) {
+            document.getElementById('pressure_value').innerHTML = myObj.prvl.toFixed(1);
+            document.getElementById('Pressure').style.display = '';
+          } else {
+            document.getElementById('Pressure').style.display = 'none';
+          }
+
+          if (myObj.hasOwnProperty('PipeTemp') && myObj.PipeTemp !== undefined) {
+            document.getElementById('BragaTemp').innerHTML = myObj.PipeTemp.toFixed(1);
+          } else {
+            document.getElementById('BragaTemp_block').style = "display: none"
+          }
+
+          if (myObj.WFflowRate === undefined) {
+            document.getElementById('flowsensor').style = 'visibility: hidden; position: fixed;';
+          } else {
+            document.getElementById('flowsensor').style = '';
+          }
+
+          SamovarApp.renderTelemetryCommon(myObj);
+          SamovarApp.renderI2cPumpStatus(myObj);
+          if (myObj.PowerOn == 1) {
+            document.getElementById('power').value = 'Выключить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-danger-bg');
+            HeaterPowerOn = true;
+          } else {
+            document.getElementById('power').value = 'Включить нагрев';
+            document.getElementById('power').style.backgroundColor = SamovarApp.cssVar('--state-active-bg');
+            HeaterPowerOn = false;
+          }
+
+        }
+    };
+
+
+    
+    function applyNbkBootstrap(data) {
+      document.getElementById('WProgram').value = data.program;
+      document.getElementById('Descr').value = data.description;
+      document.getElementById('samovar_lua_btn_list').textContent = JSON.stringify(data.luaButtonList);
+      SamovarApp.applySensorColor('SteamTemp', data.steamColor);
+      SamovarApp.applySensorColor('TankTemp', data.tankColor);
+      SamovarApp.applySensorColor('BragaTemp', data.pipeColor);
+      SamovarApp.applySensorColor('WaterTemp', data.waterColor);
+      SamovarApp.applySensorColor('ACPTemp', data.acpColor);
+      document.getElementById('i2cStepperTab').hidden = !data.i2cStepperVisible;
+      document.getElementById('i2cPumpTab').hidden = !data.i2cPumpVisible;
+      document.getElementById('pmmn').title = 'Уменьшить скорость на шаг подачи (' + data.nbkDp + ' л/ч)';
+      document.getElementById('pmpl').title = 'Увеличить скорость на шаг подачи (' + data.nbkDp + ' л/ч)';
+      document.getElementById('nbkDpLabel').textContent = 'шаг --/++: ' + data.nbkDp + ' л/ч';
+      pwr_unit = data.powerUnit;
+      powerInputMax = data.heaterMaxPower;
+    }
+
+    window.onload = async function() {
+      if (!await SamovarApp.loadUiBootstrap(applyNbkBootstrap)) return;
+      SamovarApp.startTelemetryPage(renderTelemetry, {
+        threshold: 4,
+        onReady: function() {
+          getProgram();
+          setPowerUnit();
+          SamovarApp.addLuaButtons();
+        },
+        storeMessageHistory: true,
+        dynamicThemeTitle: false,
+        implicitSystemTheme: false
+      });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+      document.getElementById("WProgram").addEventListener("change", function(event) {
+        if (!check_program(document.getElementById('WProgram').value)) {
+          SamovarApp.notify("Ошибка программы, проверьте её!", 1);
+          return;
+        }
+        getProgram();
+      });
+    });
+
+</script>
+</head>
+
+
+<!-- =============================================================================================================== -->
+
+<body data-scheme="nbk">
+
+<!--#include ui_header_open.htm-->
+      <input type='button' class="tablinks active" onclick="SamovarApp.openTab(event, 'Main');" value="Режим НБК" aria-pressed="true">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Prog');" value="Программа" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Other');" value="Дополнительно" aria-pressed="false">
+      <input id='i2cStepperTab' type='button' class="tablinks" onclick="if (SamovarApp.confirmLeave()) location.href='/i2cstepper.htm';" value="I2CStepper" hidden>
+      <input id='i2cPumpTab' type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'I2CPump');" value="Внешний насос" hidden aria-pressed="false">
+<!--#include ui_header_close.htm-->
+
+  <form action='none' onsubmit='return false' name="mainform" id="mainform" class="mode-form">
+
+    <div id="Main" class="tabcontent" style="display: block;" aria-hidden="false">
+      <div class="stage nbk-stage" id="status_div">
+        <h1><span id='Status'></span> <small>строка <span data-tele="_lineOf"></span></small></h1>
+        <div class="nbk-feed"><span>Подача браги</span><strong><span id="nbkFeedRate">—</span><small>л/ч</small></strong></div>
+      </div>
+
+      <div class="grid">
+        <div class="col col-left">
+          <section class="card sec-actions">
+            <h2>Действия</h2>
+            <div class="actions">
+              <input id='power' type='button' name='power' value='Включить нагрев' onclick='return setNBKCommand();' class="button">
+              <input id='start' type='button' name='start' class="button primary" value='Далее' onclick='if (!confirm("Перейти к следующей программе?")) return false; SamovarApp.sendCommand("start=1"); return false;'>
+              <div class="btn-row">
+                <input id='chart' type='button' name='chart' value='График' onclick='if (SamovarApp.confirmLeave()) location.href="chart.htm"' class="button secondary">
+                <input id='setup' type='button' name='setup' value='Настройки' onclick='if (SamovarApp.confirmLeave()) location.href="setup.htm"' class="button secondary">
+              </div>
+            </div>
+          </section>
+
+          <section class="card sec-key key">
+            <h2>Ключевое</h2>
+            <div class="key-row">
+              <div class="key-item"><div class="k">Пар</div><div class="v"><span data-tele="SteamTemp" data-fmt="2"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Барда</div><div class="v"><span data-tele="TankTemp" data-fmt="2"></span><u>°C</u></div></div>
+              <div class="key-item"><div class="k">Давление</div><div class="v"><span data-tele="prvl" data-fmt="1"></span><u>мм</u></div></div>
+            </div>
+          </section>
+
+          <section class="card sec-sensors" id="Temperatures">
+            <h2>Датчики</h2>
+            <div class="sensors">
+              <div class="sensor hero"><i style="background: var(--steam)"></i><span class="name">Пар</span><span class="val"><span id='SteamTemp'></span><u>°C</u></span></div>
+              <div class="sensor hero"><i style="background: var(--tank)"></i><span class="name">Барда</span><span class="val"><span id='TankTemp'></span><u>°C</u></span></div>
+              <div class="sensor" id='BragaTemp_block'><i style="background: var(--pipe)"></i><span class="name">Брага</span><span class="val"><span id='BragaTemp'></span><u>°C</u></span></div>
+              <div class="sensor"><i style="background: var(--water)"></i><span class="name">Вода</span><span class="val"><span id='WaterTemp'></span><u>°C</u></span></div>
+              <div class="sensor"><i style="background: var(--acp)"></i><span class="name">ТСА</span><span class="val"><span id='ACPTemp'></span><u>°C</u></span></div>
+              <div class="sensor" id="Pressure" style="display: none"><i style="background: var(--text-muted)"></i><span class="name">Давление</span><span class="val"><span id="pressure_value"></span><u>мм рт.ст.</u></span></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col col-center">
+<!--#include scheme_nbk.htm-->
+        </div>
+
+        <div class="col col-right">
+          <section class="card sec-program">
+            <h2>Текущая строка · <span data-tele="_lineOf"></span></h2>
+            <div class="line-card">
+              <div class="line-head"><span class="line-type" data-tele="_lineName"></span></div>
+              <div class="kv" style="margin-top: 8px;">
+                <div><div class="k">Подача по строке</div><div class="v"><span data-tele="_lineSpeed"></span><u>л/ч</u></div></div>
+                <div><div class="k">Мощность по строке</div><div class="v"><span data-tele="_linePower"></span></div></div>
+              </div>
+              <div class="next"><span class="k">Следующая</span><span data-tele="_next"></span></div>
+            </div>
+          </section>
+
+          <section class="card sec-control">
+            <h2>Подача браги</h2>
+            <div class="field" style="margin-top: 0; align-items: flex-end;">
+              <input id='pmmn' type='button' name='pmmn' class="button secondary" value='--' title='Уменьшить скорость на шаг подачи' onclick='nbkSpeedStep(true);'>
+              <div style="display:flex; flex-direction: column; align-items: center; flex: 1; min-width: 0;">
+                <label for="Set_speed" id='set_speed_label' style="font-size: 12px; color: var(--text-muted);">Скорость</label>
+                <input name='Set_speed' id='Set_speed' type='text' inputmode='decimal' size="7" value=''>
+                <span id='nbkDpLabel' class="hint" style="margin-top: 2px;"></span>
+              </div>
+              <input id='pmpl' type='button' name='pmpl' value='++' title='Увеличить скорость на шаг подачи' onclick='nbkSpeedStep(false);' class="button secondary">
+            </div>
+            <div class="field"><input id='Send_speed' type='button' value='Установить подачу' onclick='sendSpeed();' class="button grow"></div>
+          </section>
+
+          <section class="card sec-extra" id="PWR">
+            <h2>Регулятор</h2>
+            <div id='regulator'>
+              <div class="kv">
+                <div><div class="k"><span id='power_current'>Текущее</span></div><div class="v"><span id='current_power_volt'></span><u id='power_unit_current'></u></div></div>
+                <div><div class="k"><span id='power_target'>Целевое</span></div><div class="v"><span id='target_power_volt'></span><u id='power_unit_target'></u></div></div>
+                <div><div class="k">Режим</div><div class="v v-text"><span id='current_power_mode'></span></div></div>
+                <div><div class="k">Мощность</div><div class="v"><span class='dvcs' id='current_power_line' style="padding: 0; margin: 0;"><span id='current_power_p'></span><u>Вт</u></span></div></div>
+              </div>
+            </div>
+            <div id='VoltH2' class="field">
+              <label class="text" id='set_power_label' for="Voltage" style="margin: 0;"></label>
+              <input name='Voltage' id='Voltage' size='4' type='text' inputmode='decimal' value=''>
+              <input id='SetVoltage' type='button' name='SetVoltage' onclick='sendvoltage();' class="button">
+            </div>
+          </section>
+
+<!--#include ui_sys_line.htm-->
+        </div>
+      </div>
+
+    </div>
+
+    <div id="Prog" class="tabcontent panel" aria-hidden="true">
+      <div class="text" style="margin-top: 1em; margin-bottom: 1em">Программа НБК</div>
+      
+      <div class="prg" id="prg">
+        <div class="prgline" id="hdr"><label class="tooltip">№</label><label class="tooltip" style="display:inline-block;text-align:center;width:190px;">Тип программы</label><span style="display:inline-block;width:120px;">&nbsp;</span><label class="tooltip" id="nbk-program-col-speed" style="width:120px;display:inline-block;text-align:center;">Скорость</label><span style="display:inline-block;width:45px;">&nbsp;</span><label class="tooltip" id="programPwrLabel" style="width:140px;display:inline-block;text-align:center;"></label></div>
+        <div class="prgline" id="prgln1" style="background-color: #FF6347; color: #17212B;"><label id="nbk-program-row-1" class="prglabel" style="background-color: #FF6347; color: #17212B;">01</label>&nbsp;&nbsp;&nbsp;<label style="width:200px;display:inline-block;color:#17212B;">Прогрев</label><input type="hidden" name="ptype1" value="H"><span style="display:inline-block;width:85px;">&nbsp;</span><input id="pspeed1" type="text" name="pspeed1" inputmode="decimal" aria-labelledby="nbk-program-row-1 nbk-program-col-speed" onchange="calc_program();" style="background-color:#FF6347;color:#17212B;border-color:#17212B;text-align:center;width:80px;"><span style="display:inline-block;width:70px;">&nbsp;</span><input id="ppower1" type="text" name="ppower1" inputmode="decimal" aria-labelledby="nbk-program-row-1 programPwrLabel" onchange="calc_program();" style="background-color:#FF6347;color:#17212B;border-color:#17212B;text-align:center;width:80px;"></div>
+        <div class="prgline" id="prgln2" style="background-color: #FFFF00; color: #17212B;"><label id="nbk-program-row-2" class="prglabel" style="background-color: #FFFF00; color: #17212B;">02</label>&nbsp;&nbsp;&nbsp;<label style="width:200px;display:inline-block;color:#17212B;">Настройка</label><input type="hidden" name="ptype2" value="S"><span style="display:inline-block;width:85px;">&nbsp;</span><input id="pspeed2" type="text" name="pspeed2" inputmode="decimal" aria-labelledby="nbk-program-row-2 nbk-program-col-speed" onchange="calc_program();" style="background-color: #FFFF00;color:#17212B;border-color:#17212B;text-align:center;width:80px;"><span style="display:inline-block;width:70px;">&nbsp;</span><input id="ppower2" type="text" name="ppower2" inputmode="decimal" aria-labelledby="nbk-program-row-2 programPwrLabel" onchange="calc_program();" style="background-color: #FFFF00;color:#17212B;border-color:#17212B;text-align:center;width:80px;"></div>
+        <div class="prgline" id="prgln3" style="background-color: #00BFFF; color: #17212B;"><label id="nbk-program-row-3" class="prglabel" style="background-color: #00BFFF; color: #17212B;">03</label>&nbsp;&nbsp;&nbsp;<label style="width:200px;display:inline-block;color:#17212B;">Оптимизация</label><input type="hidden" name="ptype3" value="O"><span style="display:inline-block;width:85px;">&nbsp;</span><input id="pspeed3" type="text" name="pspeed3" inputmode="decimal" aria-labelledby="nbk-program-row-3 nbk-program-col-speed" onchange="calc_program();" style="background-color: #00BFFF;color:#17212B;border-color:#17212B;text-align:center;width:80px;"><span style="display:inline-block;width:70px;">&nbsp;</span><input id="ppower3" type="text" name="ppower3" inputmode="decimal" aria-labelledby="nbk-program-row-3 programPwrLabel" onchange="calc_program();" style="background-color: #00BFFF;color:#17212B;border-color:#17212B;text-align:center;width:80px;"></div>
+        <div class="prgline" id="prgln4" style="background-color: #98FB98; color: #17212B;"><label id="nbk-program-row-4" class="prglabel" style="background-color: #98FB98; color: #17212B;">04</label>&nbsp;&nbsp;&nbsp;<label style="width:200px;display:inline-block;color:#17212B;">Работа</label><input type="hidden" name="ptype4" value="W"><span style="display:inline-block;width:85px;">&nbsp;</span><input id="pspeed4" type="text" name="pspeed4" inputmode="decimal" aria-labelledby="nbk-program-row-4 nbk-program-col-speed" onchange="calc_program();" style="background-color: #98FB98;color:#17212B;border-color:#17212B;text-align:center;width:80px;"><span style="display:inline-block;width:70px;">&nbsp;</span><input id="ppower4" type="text" name="ppower4" inputmode="decimal" aria-labelledby="nbk-program-row-4 programPwrLabel" onchange="calc_program();" style="background-color: #98FB98;color:#17212B;border-color:#17212B;text-align:center;width:80px;"></div>
+      </div>      
+      
+      
+      <div style="border: 1px dashed var(--border-dashed); border-radius: 8px; padding: 1em; margin-top: 1em; margin-bottom: 1em; background-color: var(--bg-program-panel)">
+
+        <details class="spoiler">
+          <summary>Программа НБК:</summary>
+          <div class="spoiler-content">
+            <div><label for="WProgram">Текст программы НБК:</label></div>
+            <textarea cols="40" rows="5" id='WProgram' name='WProgram'></textarea>
+            <ul>
+              <li style="font-size: 1em; font-weight: bold; font-style: italic; margin-top: 0.3em">
+                Тип программы
+                <div style="font-size: 1em; font-weight: normal; font-style: normal; margin-left: 0.7em;">
+                  <div>
+                    <span style="font-weight: bold;"> H </span> - Прогрев
+                  </div>
+                  <div>
+                    <span style="font-weight: bold;"> S </span> - Настройка
+                  </div>
+                  <div>
+                    <span style="font-weight: bold;"> O </span> - Оптимизация
+                  </div>
+                  <div>
+                    <span style="font-weight: bold;"> W </span> - Работа
+                  </div>
+                </div>
+              </li>
+            </ul>
+
+            <div style="border: 1px dashed var(--border-dashed); border-radius: 8px; padding: 1em; 
+    margin-top: 1em; margin-bottom: 1em; margin-right: 3em; margin-left: 3em; 
+    font-size: 1.2em; font-weight: bold; background-color: var(--bg-program-example)">
+              Пример программы НБК:
+              <div style="font-size: 1em; font-weight: normal; font-style: normal; margin-left: 1em; padding-top: 1em;">
+                <div>H;1;3000</div>
+                <div>S;15;2400</div>
+                <div>O;0;0</div>
+                <div>W;0;0</div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="spoiler">
+          <summary>Как работает автоматика и что влияет на НБК:</summary>
+          <div class="spoiler-content">
+            <ul>
+              <li>Стабильность пара и подачи важнее точной настройки алгоритма: скачки мощности или тряска колонны сбивают Оптимизацию быстрее, чем неверно подобранные параметры.</li>
+              <li>Предподогрев браги перед закачкой и утепление колонны сокращают время выхода на рабочий режим и приближают реальную инерцию колонны к значению по умолчанию (см. подсказку у поля «Инерция»).</li>
+              <li>Густую (зерновую, фруктовую) брагу стоит гомогенизировать заранее, а против пены использовать пеногаситель, 20-40 мл на 100 л браги.</li>
+              <li>Слив барды лучше делать ниже уровня выхода пара из колонны - самотёком, без дополнительного подпора.</li>
+              <li>Оптимизация подбирает мощность и подачу по температуре барды и пара, останавливается по захлёбу или когда давление доходит до рабочего потолка (см. подсказку у поля «Давление захлёба») - но по давлению только после того, как оптимум уже был найден хотя бы раз. Работа снижает подачу, если барда холоднее опорной температуры («Т завершения (барда)») больше чем на «Дельта», если пар холоднее настройки «Т пара», если давление у потолка, а при резком проливе (сильном падении температуры барды) сразу срезает подачу на целый «Шаг подачи».</li>
+              <li>Мощность и подача из сообщения «Оптимизация завершена: Мо=..., По=...» обычно повторяются от перегона к перегону с отклонением 5-10&#37;. Строка типа O наследует мощность и подачу из строки S, поэтому если вписать эти Мо и По в строку S программы, следующая Оптимизация начнёт поиск рядом с рабочей точкой, а не с нуля.</li>
+              <li>Брага считается закончившейся, когда температура пара поднимается выше 98&#176;C (а при включённой опции завершения по росту пара - ещё раньше, по устойчивому повышению температуры пара).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="spoiler">
+          <summary>Описание программы НБК в текстовом формате для сохранения в облаке:</summary>
+          <div class="spoiler-content">
+            <div><label for="Descr">Описание программы НБК:</label></div>
+            <textarea cols="40" rows="5" id='Descr' name='Descr' maxlength='250'></textarea>
+          </div>
+        </details>
+
+      </div>
+
+      <div class="container_row" style="justify-content: space-around; align-items: center; margin-top: 2em; margin-bottom: 1em">
+        <input id='setprogram' type='button' name='setprogram' value='Установить программу' onclick='set_program();' class="button">
+        <input id='clearprogram' type='button' value='Очистить программу' onclick='SamovarApp.clearProgram();' class="button">
+      </div>
+    </div>
+
+    <div id="Other" class="tabcontent panel" aria-hidden="true">
+      <div class="container_column" style="border: 1px dashed var(--border-dashed); border-radius: 8px; margin-bottom: 1em; padding: 1em;">
+        <div class="container_row" style="margin-bottom: 0.7em; font-size: 1.5em; ">
+          Скорость:&nbsp;<span id="opt_ISspd" style="font-weight: bold;"></span>&nbsp;л/ч&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+          <span id="opt_PwrLabel"></span>:&nbsp;<span id="opt_power_volt" style="font-weight: bold;"></span>&nbsp;<span id='opt_power_unit'></span>
+        </div>
+        <button type="button" class="button" onclick="setOptimal()">Установить как оптимальные</button>
+      </div>
+<!--#include flowsensor_readout.htm-->
+<!--#include lua_field.htm-->
+
+    </div>
+
+<!--#include i2cpump_tab.htm-->
+<!--#include mode_page_footer.htm-->

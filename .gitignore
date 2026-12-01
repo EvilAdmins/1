@@ -1,0 +1,43 @@
+*.fzz
+tools/data.csv
+tools/~$Расчет АС-3.xlsx
+tools/ngrok
+.DS_Store
+.vscode/arduino.json
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+user_config_override.h
+doc/*.*
+/docs/
+.theia/launch.json
+user_config_override.h
+pgpt.py
+.vscode/lua.booster.lint.json
+libraries/Async_TCP/src/.vscode/lua.booster.lint.json
+libraries/ESP_Async_WebServer/src/.vscode/lua.booster.lint.json
+/.pio
+/.vscode
+/data/.vscode
+/.specstory
+.specstory/.what-is-this.md
+data.zip
+data/style.css.zip
+.cursorindexingignore
+.cursor/rules/myrule.mdc
+.cursorignore
+/SamovarMobile/app/build
+/SamovarMobile/build
+SamovarMobile/app/local.properties
+__pycache__/test_blynk_api.cpython-314.pyc
+AGENTS.md
+/.ai_docs_cache
+/.claude
+/.cli-proxy
+AGENTS.md
+.cli-proxy/runtime/
+__pycache__/
+# Артефакты браузерных гейтов: playwright-cli пишет сюда снимок страницы
+# и лог консоли на каждый прогон tools/test_*_browser.py
+.playwright-cli/
+/.attachments/
+/Samovar.ino.cpp

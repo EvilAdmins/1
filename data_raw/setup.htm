@@ -1,0 +1,1042 @@
+<!--#include head_boilerplate.htm-->
+<link rel="stylesheet" href="style.css?v=7.00u9">
+<title>Самовар</title>
+
+  <script src="app.js"></script>
+  <script>
+    function sendbutton (command) {
+      // SamovarApp.sendCommand уже показывает ошибку через showRequestError -
+      // отдельный alert() тут был бы вторым, конкурирующим способом её показать.
+      return SamovarApp.sendCommand(command);
+    };
+
+    function confirmLeaveIfDirty () {
+      var setupForm = document.getElementById('setupform');
+      if (setupForm && setupForm.dataset.dirty === 'true') {
+        return confirm('Есть несохранённые изменения настроек. Уйти со страницы без сохранения?');
+      }
+      return true;
+    }
+
+    function confirmSelfTest () {
+      var message = 'Самотестирование: включится подача воды (насос или откроется клапан), ' +
+        'запустится перистальтический насос отбора, сервопривод последовательно пройдёт ' +
+        '5 положений ёмкостей. Продолжить?';
+      if (confirm(message)) sendbutton('startst');
+    }
+
+    async function set_program () {
+      try {
+        var result = await SamovarApp.postProgram(document.forms.setupform);
+        if (!result.ok) {
+          alert(result.err || 'Программа не принята.');
+          return;
+        }
+        alert('Программа сохранена.');
+      } catch (e) {
+        alert('Ошибка сети: ' + e);
+      }
+    };
+
+    HTMLElement.prototype.serialize = function() {
+      var obj = {};
+      var elements = this.querySelectorAll("input[type='text'], input[type='color'], input[type='checkbox'], input[type='range'], select");
+      for (var i = 0; i < elements.length; ++i) {
+        var element = elements[i];
+        var name = element.name;
+        var value = element.value;
+        if (element.type == 'checkbox') value = element.checked;
+
+        if (name) {
+          obj[name] = value;
+        }
+      }
+      return JSON.stringify(obj);
+    }
+
+    function loadFile (e) {
+      var file = e;
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function() {
+        var data;
+        try {
+          data = JSON.parse(reader.result);
+        } catch (err) {
+          SamovarApp.showRequestError('Файл настроек повреждён или не в формате JSON: ' + err.message);
+          return;
+        }
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+          SamovarApp.showRequestError('Файл не в формате настроек Самовара (ожидался JSON-объект).');
+          return;
+        }
+        var errors = mapJson(data);
+        if (errors.length > 0) {
+          SamovarApp.showRequestError('Настройки загружены в форму, но есть ошибки: ' + errors.join('; '));
+        } else {
+          SamovarApp.showRequestError('Настройки загружены в форму, нажмите «Сохранить», чтобы применить.', 2);
+        }
+      };
+      reader.onerror = function() {
+        SamovarApp.showRequestError('Не удалось прочитать файл настроек.');
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function mapJson (data) {
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('form input, form select'));
+
+      for( var i = 0; i < inputs.length; i++){
+        if ( inputs[i].name === "StepperStepMl") {
+            inputs.splice(i, 1);
+        }
+      }
+      var appliedAny = false;
+      Object.keys(data).map(function(dataItem) {
+        inputs.map(function(inputItem) {
+          if (inputItem.name === dataItem && inputItem.type == 'checkbox') {inputItem.checked = data[dataItem]; appliedAny = true; return true;}
+          if (inputItem.name === dataItem) { inputItem.value = data[dataItem]; appliedAny = true; return true; }
+          return false;
+        });
+      });
+      // Прямое присваивание .value/.checked не порождает событий 'input'/'change',
+      // поэтому форма сама по себе не помечается изменённой - делаем это явно,
+      // только если реально подставили хотя бы одно поле (см. markSetupDirty()).
+      if (appliedAny && typeof window.markSetupDirty === 'function') window.markSetupDirty();
+      // Поля с числовой схемой (setupNumericSchema) проверяем на диапазон/тип, чтобы
+      // сообщить пользователю о конкретной некорректной строке файла, а не молчать.
+      var errors = [];
+      setupNumericSchema.forEach(function (rule) {
+        if (!Object.prototype.hasOwnProperty.call(data, rule.name)) return;
+        var result = SamovarApp.validateNumericInput(rule.name, rule);
+        if (!result.ok) errors.push(result.error);
+      });
+      syncWaterTempLabel();
+      return errors;
+    }
+
+    function syncWaterTempLabel() {
+      var mode = document.getElementById('mode').value;
+      document.getElementById('waterTempLabel').textContent = mode === '2' || mode === '7'
+        ? 'Гистерезис датчика воды:' : 'Уставка датчика воды:';
+    }
+
+    function SaveFormToFile (form) {
+      var filename, text;
+      filename = 'samovarbackup.txt';
+      //  text = getJson(document.getElementById('setupform'));
+      text = document.querySelector("form").serialize();
+
+      var pom = document.createElement('a');
+      pom.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+      pom.setAttribute('download', filename);
+
+      pom.style.display = 'none';
+      document.body.appendChild(pom);
+
+      pom.click();
+
+      document.body.removeChild(pom);
+    }
+
+    function rescanSensors () {
+      sendbutton('rescands').then(function (ok) {
+        if (ok) setTimeout(function () { location.reload(); }, 1000);
+      });
+    }
+
+    async function refreshSensorTemperatures() {
+      var button = document.getElementById('refreshSensorTemperaturesButton');
+      var status = document.getElementById('sensorTemperaturesStatus');
+      button.disabled = true;
+      status.textContent = 'Чтение температур…';
+      try {
+        var deadline = Date.now() + 10000;
+        var url = '/sensor-temperatures?refresh=1';
+        while (true) {
+          var remaining = deadline - Date.now();
+          if (remaining <= 0) throw new Error('Устройство не ответило вовремя');
+          var ctrl = new AbortController();
+          var timer = setTimeout(function() { ctrl.abort(); }, Math.min(4000, remaining));
+          var data;
+          try {
+            var response = await fetch(url, {cache: 'no-store', signal: ctrl.signal});
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            data = await response.json();
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!data.pending) break;
+          if (Date.now() >= deadline) throw new Error('Устройство не ответило вовремя');
+          await new Promise(function(resolve) { setTimeout(resolve, 300); });
+          url = '/sensor-temperatures';
+        }
+        ['SteamAddr', 'PipeAddr', 'WaterAddr', 'TankAddr', 'ACPAddr'].forEach(function(id) {
+          Array.from(document.getElementById(id).options).forEach(function(option) {
+            if (Number(option.value) < 0) return;
+            var address = option.dataset.address || option.textContent;
+            option.dataset.address = address;
+            var sensor = data.sensors.find(function(item) { return item.address === address; });
+            option.textContent = address + ' — ' + (sensor && Number.isFinite(sensor.temperature)
+              ? sensor.temperature.toFixed(2) + ' °C' : 'нет показаний');
+          });
+        });
+        status.textContent = 'Показания без поправок. Согрейте датчик рукой и обновите температуры, чтобы определить его адрес.';
+      } catch (error) {
+        status.textContent = 'Не удалось прочитать температуры: ' + error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', refreshSensorTemperatures);
+
+    const setupNumericSchema = [
+      { name: 'mode', integer: true, min: 0, max: 7 },
+      { name: 'DistTemp', min: 30, max: 150 },
+      { name: 'DistTimeF', integer: true, min: 0, max: 255 },
+      { name: 'ColDiam', min: 0.1, max: 10 },
+      { name: 'ColHeight', min: 0.01, max: 10 },
+      { name: 'PackDens', integer: true, min: 0, max: 100 },
+      { name: 'autospeed', integer: true, min: 0, max: 20 },
+      { name: 'MaxPressureValue', min: 0, max: 10000 },
+      { name: 'MpxZeroAdc', min: 0, max: 4095 },
+      { name: 'MpxCountsPerMmHg', min: 0.001, max: 4095 },
+      { name: 'DeltaSteamTemp', min: -1000, max: 1000 },
+      { name: 'SetSteamTemp', min: 0, max: 150 },
+      { name: 'SteamDelay', integer: true, min: 0, max: 65535 },
+      { name: 'DeltaPipeTemp', min: -1000, max: 1000 },
+      { name: 'SetPipeTemp', min: 0, max: 150 },
+      { name: 'PipeDelay', integer: true, min: 0, max: 65535 },
+      { name: 'DeltaWaterTemp', min: -1000, max: 1000 },
+      { name: 'SetWaterTemp', min: 0, max: 150 },
+      { name: 'WaterDelay', integer: true, min: 0, max: 65535 },
+      { name: 'DeltaTankTemp', min: -1000, max: 1000 },
+      { name: 'SetTankTemp', min: 0, max: 150 },
+      { name: 'TankDelay', integer: true, min: 0, max: 65535 },
+      { name: 'DeltaACPTemp', min: -1000, max: 1000 },
+      { name: 'SetACPTemp', min: 0, max: 150 },
+      { name: 'ACPDelay', integer: true, min: 0, max: 65535 },
+      { name: 'SteamAddr', integer: true, min: -2, max: 255 },
+      { name: 'PipeAddr', integer: true, min: -2, max: 255 },
+      { name: 'WaterAddr', integer: true, min: -2, max: 255 },
+      { name: 'TankAddr', integer: true, min: -2, max: 255 },
+      { name: 'ACPAddr', integer: true, min: -2, max: 255 },
+      { name: 'StepperStepMl', integer: true, min: 1, max: 65535 },
+      { name: 'SecondI2CPumpRate', min: 0, max: 65.535 },
+      { name: 'Kp', min: 0, max: 100000 },
+      { name: 'Ki', min: 0, max: 100000 },
+      { name: 'Kd', min: 0, max: 100000 },
+      { name: 'StbVoltage', min: 0, max: 10000 },
+      { name: 'BVolt', min: 0, max: 10000 },
+      { name: 'BKPower', min: Number('%BKPowerFloor%'), max: 10000 },
+      { name: 'NbkIn', min: 0, max: 100000 },
+      { name: 'NbkDelta', min: 0, max: 100000 },
+      { name: 'NbkDM', min: 0, max: 100000 },
+      { name: 'NbkDP', min: 0, max: 100000 },
+      { name: 'NbkSteamT', min: 0, max: 150 },
+      { name: 'NbkOwPress', min: 0, max: 100000 },
+      { name: 'NbkTn', min: 0, max: 150 },
+      { name: 'TimeZone', integer: true, min: 0, max: 23 },
+      { name: 'HeaterR', min: 2, max: 65 },
+      { name: 'MainsVoltage', min: 0, max: 1000 },
+      { name: 'rele1', integer: true, min: 0, max: 1 },
+      { name: 'rele2', integer: true, min: 0, max: 1 },
+      { name: 'rele3', integer: true, min: 0, max: 1 },
+      { name: 'rele4', integer: true, min: 0, max: 1 }
+    ];
+
+    // [T35 п.4] Сервер /save отвечает на ошибку диапазона конвертом
+    // {error, field, message, fields} - field/message для обратной совместимости
+    // (первое плохое поле), fields - имена ВСЕХ полей вне диапазона (см.
+    // WebServer.ino: build_save_range_errors_envelope). Структурные ошибки вида "прибор
+    // занят" (конфликт смены режима, занятая очередь сохранения) отвечают text/plain, а
+    // не JSON - body здесь останется null, и обработка уходит в ветку responseErrorText().
+    // А вот "режим недоступен в этой сборке" - тоже JSON-конверт, но с field == "mode"
+    // (WebServer.ino: mode_available_in_build) - он намеренно идёт по полевой ветке ниже
+    // и показывает "Проверьте поля: Режим работы", это менять не нужно.
+    async function showSetupSaveError(form, response) {
+      let body = null;
+      try {
+        const probe = response.clone();
+        if ((probe.headers.get('Content-Type') || '').indexOf('application/json') !== -1) {
+          body = await probe.json();
+        }
+      } catch (err) {
+        body = null;
+      }
+      if (!body || !body.field) {
+        SamovarApp.showRequestError(await SamovarApp.responseErrorText(response, 'Настройки не сохранены'));
+        return;
+      }
+      const names = Array.isArray(body.fields) && body.fields.length ? body.fields : [body.field];
+      const labels = names.map(function (name) {
+        return SamovarApp.fieldLabelFromDom(name) || name;
+      });
+      const input = form.elements[body.field];
+      const tab = input && typeof input.closest === 'function' ? input.closest('.tabcontent') : null;
+      if (tab && tab.id) SamovarApp.openTab(null, tab.id);
+      if (input) {
+        if (typeof input.scrollIntoView === 'function') input.scrollIntoView({ block: 'center' });
+        if (typeof input.focus === 'function') input.focus();
+      }
+      SamovarApp.showRequestError('Настройки не сохранены. Проверьте поля: ' + labels.join(', ') + '.');
+    }
+
+    async function submitSetupForm(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (form.dataset.submitting === 'true') return false;
+      if (!SamovarApp.validateNumericFields(form, setupNumericSchema)) return false;
+      const button = document.getElementById('save');
+      const submittedRevision = form.dataset.editRevision;
+      form.dataset.dirty = 'true';
+      form.dataset.submitting = 'true';
+      button.disabled = true;
+      try {
+        let accepted;
+        const ctrl = new AbortController();
+        const timer = setTimeout(function () { ctrl.abort(); }, 8000);
+        try {
+          const response = await fetch('/save', { method: 'POST', body: new FormData(form), signal: ctrl.signal });
+          if (!response.ok) {
+            await showSetupSaveError(form, response);
+            return false;
+          }
+          accepted = await SamovarApp.readOperationAcceptance(response);
+        } finally {
+          clearTimeout(timer);
+        }
+        await SamovarApp.waitForOperation(accepted.operationId);
+        if (form.dataset.editRevision !== submittedRevision) {
+          SamovarApp.showRequestError('Настройки сохранены, но новые изменения формы ещё не сохранены.');
+          return true;
+        }
+        form.dataset.dirty = 'false';
+        SamovarApp.clearRequestError();
+        window.location.assign('/');
+        return true;
+      } catch (error) {
+        SamovarApp.showRequestError('Настройки не сохранены: ' + error);
+        return false;
+      } finally {
+        form.dataset.submitting = 'false';
+        button.disabled = false;
+      }
+    }
+
+    let setupI2cAddress = 1;
+    let setupI2cDevices = [];
+    let setupI2cSelected = null;
+    let setupI2cScanning = false;
+    // Бит optionFlags «плавный разгон и торможение» (I2CSTEPPER_FLAG_SMOOTH_START в прошивке Nano).
+    const SETUP_I2C_OPTION_SMOOTH = 2;
+    // Бит capabilities «умеет наполнение» (I2CSTEPPER_V3_CAP_FILLING): есть только у платы-насоса.
+    const SETUP_I2C_CAP_FILLING = 4;
+
+    function setupI2cValue(id) {
+      return document.getElementById('i2c-' + id);
+    }
+
+    function setupI2cUrl(command) {
+      const params = new URLSearchParams({address: String(setupI2cAddress)});
+      if (command) params.set('cmd', command);
+      return '/i2cstepper?' + params;
+    }
+
+    function renderSetupI2c() {
+      const panel = setupI2cValue('panel');
+      const missing = setupI2cValue('missing');
+      const scan = setupI2cValue('scan');
+      const present = setupI2cDevices.filter(function (device) { return device.present; });
+      scan.disabled = setupI2cScanning;
+      scan.textContent = setupI2cScanning ? 'Идёт поиск…' : 'Пересканировать I2C-устройства';
+      const selectorRow = setupI2cValue('selectorRow');
+      const selector = setupI2cValue('selector');
+      selectorRow.hidden = present.length < 2;
+      selector.replaceChildren();
+      present.forEach(function (device) {
+        const option = document.createElement('option');
+        option.value = device.address;
+        option.textContent = (device.address & 1 ? 'Мешалка' : 'Насос') + ', адрес ' + device.address;
+        option.selected = device.address === setupI2cAddress;
+        selector.append(option);
+      });
+      if (!setupI2cSelected || !setupI2cSelected.present) {
+        panel.hidden = true;
+        missing.hidden = false;
+        missing.textContent = setupI2cScanning
+          ? 'Выполняется поиск I2CStepper по адресам 1–10.'
+          : present.length
+            ? 'Выбранный I2CStepper недоступен. Другое устройство не выбрано автоматически.'
+            : 'I2CStepper не найден.';
+        return;
+      }
+      missing.hidden = true;
+      panel.hidden = false;
+      const config = setupI2cSelected.config;
+      const address = setupI2cValue('newAddress');
+      address.replaceChildren();
+      for (let value = 1; value <= 10; value++) {
+        const existing = setupI2cDevices.find(function (device) { return device.address === value; });
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value + (value & 1 ? ' — мешалка' : ' — насос');
+        option.disabled = Boolean(existing && existing.present && value !== setupI2cAddress);
+        address.append(option);
+      }
+      address.value = String(config.address);
+      ['mode', 'stepsPerMl', 'mixerRpm', 'mixerRunSec', 'mixerPauseSec',
+       'pumpMlHour', 'fillingMl', 'fillingMlHour'].forEach(function (name) {
+        setupI2cValue(name).value = config[name];
+      });
+      setupI2cValue('smoothStart').checked = Boolean(config.optionFlags & SETUP_I2C_OPTION_SMOOTH);
+      updateSetupI2cFields();
+    }
+
+    // Показываем только поля выбранного типа. Тип платы задаёт адрес: нечётный - мешалка, чётный - насос.
+    function updateSetupI2cFields() {
+      const mixer = Boolean(Number(setupI2cValue('newAddress').value) & 1);
+      const mode = setupI2cValue('mode');
+      // В списке только занятия насоса. У платы, которая была мешалкой, сохранённого занятия насоса нет.
+      if (!mode.value) mode.value = '2';
+      setupI2cValue('modeRow').hidden = mixer;
+      setupI2cValue('mixerGroup').hidden = !mixer;
+      setupI2cValue('pumpGroup').hidden = mixer || mode.value !== '2';
+      setupI2cValue('fillingGroup').hidden = mixer || mode.value !== '3';
+      setupI2cValue('calibrationGroup').hidden = mixer;
+      // Калибруется сама плата по её нынешнему адресу: мешалку, которой только выбрали адрес насоса, калибровать нельзя.
+      const canCalibrate = !(setupI2cAddress & 1) && Boolean(setupI2cSelected.capabilities & SETUP_I2C_CAP_FILLING);
+      setupI2cValue('calibrateRow').hidden = !canCalibrate;
+      setupI2cValue('calibrateHint').hidden = !canCalibrate;
+    }
+
+    async function refreshSetupI2c() {
+      if (!setupI2cAddress) return;
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, 4000);
+      try {
+        const response = await fetch(setupI2cUrl(), {cache: 'no-store', signal: ctrl.signal});
+        if (!response.ok) throw new Error(await SamovarApp.responseErrorText(response, 'I2CStepper недоступен'));
+        const payload = await response.json();
+        setupI2cDevices = Array.isArray(payload.devices) ? payload.devices : [];
+        setupI2cSelected = payload.selected || null;
+        setupI2cScanning = payload.scanning === 1;
+        renderSetupI2c();
+        SamovarApp.clearRequestError();
+        return true;
+      } catch (error) {
+        setupI2cSelected = null;
+        setupI2cScanning = false;
+        renderSetupI2c();
+        SamovarApp.showRequestError(String(error));
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function chooseSetupI2c() {
+      setupI2cAddress = Number(setupI2cValue('selector').value);
+      refreshSetupI2c();
+    }
+
+    async function rescanSetupI2c() {
+      const button = setupI2cValue('scan');
+      const hadSelectedDevice = Boolean(setupI2cSelected && setupI2cSelected.present);
+      const expectedAddress = hadSelectedDevice ? Number(setupI2cSelected.config.address) : 0;
+      button.disabled = true;
+      try {
+        let accepted;
+        const ctrl = new AbortController();
+        const timer = setTimeout(function () { ctrl.abort(); }, 8000);
+        try {
+          const response = await fetch(setupI2cUrl('scan'), {cache: 'no-store', signal: ctrl.signal});
+          if (!response.ok) throw new Error(await SamovarApp.responseErrorText(response, 'Поиск I2CStepper не запущен'));
+          accepted = await SamovarApp.readOperationAcceptance(response);
+        } finally {
+          clearTimeout(timer);
+        }
+        await SamovarApp.waitForOperation(accepted.operationId);
+        const deadline = Date.now() + 5000;
+        do {
+          await new Promise(function (resolve) { setTimeout(resolve, 200); });
+          if (!await refreshSetupI2c()) throw new Error('Не удалось получить результат поиска I2CStepper');
+        } while (setupI2cScanning && Date.now() < deadline);
+        if (setupI2cScanning) throw new Error('Поиск I2CStepper не завершён за 5 секунд');
+        const expected = expectedAddress !== setupI2cAddress && setupI2cDevices.find(function (device) {
+          return device.present && device.address === expectedAddress;
+        });
+        const first = !hadSelectedDevice && setupI2cDevices.find(function (device) { return device.present; });
+        const next = expected || first;
+        if (next) {
+          setupI2cAddress = next.address;
+          await refreshSetupI2c();
+        }
+        return true;
+      } catch (error) {
+        setupI2cScanning = false;
+        renderSetupI2c();
+        SamovarApp.showRequestError(String(error));
+        return false;
+      } finally {
+        button.disabled = setupI2cScanning;
+      }
+    }
+
+    async function saveSetupI2c() {
+      if (!setupI2cSelected || !setupI2cSelected.present) return false;
+      const addressChanged = Number(setupI2cValue('newAddress').value) !== setupI2cAddress;
+      const params = new URLSearchParams({address: String(setupI2cAddress), cmd: 'save'});
+      ['newAddress', 'mode', 'stepsPerMl', 'mixerRpm', 'mixerRunSec', 'mixerPauseSec',
+       'pumpMlHour', 'fillingMl', 'fillingMlHour'].forEach(function (name) {
+        params.set(name, setupI2cValue(name).value);
+      });
+      // У мешалки режим один, и в списке «Что делает насос» его нет.
+      if (Number(setupI2cValue('newAddress').value) & 1) params.set('mode', '1');
+      // Меняем только свой бит: остальные биты optionFlags (направление, реверс после паузы) не трогаем.
+      const optionFlags = setupI2cSelected.config.optionFlags;
+      params.set('optionFlags', String(setupI2cValue('smoothStart').checked
+        ? optionFlags | SETUP_I2C_OPTION_SMOOTH : optionFlags & ~SETUP_I2C_OPTION_SMOOTH));
+      // Поколение настроек, с которым заполнена форма: Самовар откажет, если их уже поменяли на Nano.
+      params.set('generation', String(setupI2cSelected.status.generation));
+      const button = setupI2cValue('save');
+      button.disabled = true;
+      try {
+        let accepted;
+        const ctrl = new AbortController();
+        const timer = setTimeout(function () { ctrl.abort(); }, 8000);
+        try {
+          const response = await fetch('/i2cstepper?' + params, {cache: 'no-store', signal: ctrl.signal});
+          if (!response.ok) throw new Error(await SamovarApp.responseErrorText(response, 'Настройки Nano не приняты'));
+          accepted = await SamovarApp.readOperationAcceptance(response);
+        } finally {
+          clearTimeout(timer);
+        }
+        await SamovarApp.waitForOperation(accepted.operationId);
+        await refreshSetupI2c();
+        SamovarApp.showRequestError(addressChanged
+          ? 'Настройки сохранены в Nano. Перезагрузите Nano, затем один раз нажмите «Пересканировать I2C-устройства».'
+          : 'Настройки сохранены в Nano.');
+        return true;
+      } catch (error) {
+        SamovarApp.showRequestError(String(error));
+        return false;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    window.onload = function() {
+      var setupForm = document.getElementById('setupform');
+      setupForm.dataset.dirty = 'false';
+      setupForm.dataset.editRevision = '0';
+      setupForm.addEventListener('submit', submitSetupForm);
+      document.getElementById('mode').addEventListener('change', syncWaterTempLabel);
+      syncWaterTempLabel();
+      function markSetupDirty(event) {
+        // Сам выбор файла в <input type="file" id="fileToLoad"> тоже порождает
+        // 'change' на форме, но это ещё не правка настроек - реальные поля
+        // проставляет mapJson() (см. ниже) и сама решает, когда помечать форму
+        // изменённой. Иначе показ (даже неудачного) диалога выбора файла уже
+        // без причины взводил бы предупреждение "есть несохранённые изменения".
+        if (event && event.target && event.target.id === 'fileToLoad') return;
+        setupForm.dataset.editRevision = String(Number(setupForm.dataset.editRevision) + 1);
+        setupForm.dataset.dirty = 'true';
+      }
+      window.markSetupDirty = markSetupDirty;
+      setupForm.addEventListener('input', markSetupDirty);
+      setupForm.addEventListener('change', markSetupDirty);
+
+      // П52: браузерное предупреждение при уходе со страницы (закрытие вкладки,
+      // обновление, переход по адресу, кнопка "назад") - работает для НЕсохранённых
+      // изменений формы. Для переходов по внутренним ссылкам (кнопки ниже) это же
+      // событие не гарантированно показывает диалог во всех браузерах (особенно
+      // мобильных), поэтому они дополнительно защищены confirmLeaveIfDirty().
+      window.addEventListener('beforeunload', function (event) {
+        if (setupForm.dataset.dirty === 'true') {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      });
+
+      // Обновление отображения плотности насадки при изменении слайдера
+      var packDensSlider = document.getElementById('PackDens');
+      var packDensDisplay = document.getElementById('PackDensDisplay');
+      if (packDensSlider && packDensDisplay) {
+        packDensSlider.addEventListener('input', function() {
+          packDensDisplay.value = this.value;
+        });
+      }
+      // Подчинённые настройки детектора видны только при включённом детекторе
+      var useDetectorBox = document.getElementById('useDetector');
+      var detectorSpeedOptions = document.getElementById('detectorSpeedOptions');
+      if (useDetectorBox && detectorSpeedOptions) {
+        var syncDetectorOptions = function() {
+          detectorSpeedOptions.style.display = useDetectorBox.checked ? '' : 'none';
+        };
+        useDetectorBox.addEventListener('change', syncDetectorOptions);
+        syncDetectorOptions();
+      }
+      SamovarApp.initTheme({ dynamicThemeTitle: true, implicitSystemTheme: true });
+      SamovarApp.enhanceTooltips();
+      SamovarApp.loadUiBootstrap(function (bootstrap) {
+        SamovarApp.applyModeNavigation(bootstrap.mode);
+        if (bootstrap && Array.isArray(bootstrap.i2cSteppers)) {
+          setupI2cDevices = bootstrap.i2cSteppers;
+          var first = setupI2cDevices.find(function (device) { return device.present; });
+          setupI2cAddress = first ? first.address : 1;
+          refreshSetupI2c();
+        }
+      }).catch(function () {});
+    };
+
+    // ==================== THEME TOGGLE =================================================================
+    SamovarApp.initTheme({ dynamicThemeTitle: true, implicitSystemTheme: true });
+  </script>
+</head>
+
+<body>
+<!--#include ui_page_header.htm-->
+    <button type="button" id="themeToggle" class="icon-btn theme-toggle" onclick="SamovarApp.toggleTheme()" title="Переключить тему">☾</button>
+  </header>
+  <form action='/save' method="post" name="setupform" id="setupform">
+    <input type="hidden" name="fullsetup" value="1">
+    <h1>Настройки</h1>
+    <div class="tab">
+      <input type='button' class="tablinks active" onclick="SamovarApp.openTab(event, 'Main');" value="Основные" aria-pressed="true">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Temp');" value="Температура" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Pump');" value="Насос" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Beer');" value="Пиво" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Cheese');" value="Сыр" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'NBK');" value="НБК" aria-pressed="false">
+      <input type='button' class="tablinks" onclick="SamovarApp.openTab(event, 'Other');" value="Прочие" aria-pressed="false">
+      <input id='i2cStepperSetupTab' type='button' class="tablinks" value="I2CStepper"
+             onclick="SamovarApp.openTab(event, 'I2CStepper')" aria-pressed="false">
+    </div>
+    <div id="I2CStepper" class="tabcontent" aria-hidden="true">
+      <h2>Настройки Nano I2CStepper</h2>
+      <p><button id="i2c-scan" type="button" class="button" onclick="rescanSetupI2c()">Пересканировать I2C-устройства</button></p>
+      <p id="i2c-missing" hidden></p>
+      <p id="i2c-selectorRow" hidden><label>Устройство <select id="i2c-selector" onchange="chooseSetupI2c()"></select></label></p>
+      <section id="i2c-panel" hidden>
+        <fieldset class="i2c-group">
+          <legend>Подключение</legend>
+          <div class="i2c-row"><label for="i2c-newAddress">Адрес на шине I2C</label> <select id="i2c-newAddress" onchange="updateSetupI2cFields()"></select></div>
+          <div class="hint">Тип платы задаёт адрес: нечётный — мешалка, чётный — насос. Новый адрес начнёт работать после перезагрузки Nano.</div>
+          <div class="i2c-row" id="i2c-modeRow"><label for="i2c-mode">Что делает насос</label> <select id="i2c-mode" onchange="updateSetupI2cFields()"><option value="2">Постоянная подача</option><option value="3">Наполнение объёма</option></select></div>
+        </fieldset>
+        <fieldset class="i2c-group" id="i2c-mixerGroup">
+          <legend>Мешалка</legend>
+          <div class="i2c-row"><label for="i2c-mixerRpm">Скорость, об/мин</label> <input id="i2c-mixerRpm" type="number" min="0"></div>
+          <div class="i2c-row"><label for="i2c-mixerRunSec">Работа, с</label> <input id="i2c-mixerRunSec" type="number" min="0"></div>
+          <div class="i2c-row"><label for="i2c-mixerPauseSec">Пауза, с</label> <input id="i2c-mixerPauseSec" type="number" min="0"></div>
+          <div class="hint">Мешалка крутится «Работа» секунд, затем стоит «Пауза» секунд, и так по кругу. Работа&nbsp;0 — вращается без остановок.</div>
+        </fieldset>
+        <fieldset class="i2c-group" id="i2c-pumpGroup">
+          <legend>Постоянная подача</legend>
+          <div class="i2c-row"><label for="i2c-pumpMlHour">Скорость подачи, мл/ч</label> <input id="i2c-pumpMlHour" type="number" min="0"></div>
+        </fieldset>
+        <fieldset class="i2c-group" id="i2c-fillingGroup">
+          <legend>Наполнение объёма</legend>
+          <div class="i2c-row"><label for="i2c-fillingMl">Объём, мл</label> <input id="i2c-fillingMl" type="number" min="0"></div>
+          <div class="i2c-row"><label for="i2c-fillingMlHour">Скорость, мл/ч</label> <input id="i2c-fillingMlHour" type="number" min="0"></div>
+          <div class="hint">Насос наливает заданный объём и останавливается сам.</div>
+        </fieldset>
+        <fieldset class="i2c-group" id="i2c-calibrationGroup">
+          <legend>Калибровка насоса</legend>
+          <div class="i2c-row"><label for="i2c-stepsPerMl">Шагов мотора на 1&nbsp;мл</label> <input id="i2c-stepsPerMl" type="number" min="1"></div>
+          <div class="hint">По этому числу мл/ч пересчитываются в скорость мотора. Если насос наливает больше, чем задано, — увеличьте число, если меньше — уменьшите.</div>
+          <p id="i2c-calibrateRow"><button id="i2c-calibrate" type="button" class="button" onclick="if (confirmLeaveIfDirty()) location.assign('/calibrate.htm?address=' + setupI2cAddress)">Калибровка насоса I2CStepper</button></p>
+          <div class="hint" id="i2c-calibrateHint">На странице калибровки насос наливает 100&nbsp;мл в мерную ёмкость, и число шагов на 1&nbsp;мл считается само.</div>
+        </fieldset>
+        <fieldset class="i2c-group">
+          <legend>Мотор</legend>
+          <div><input id="i2c-smoothStart" type="checkbox"> <label for="i2c-smoothStart">Плавный разгон и торможение</label></div>
+          <div class="hint">Разгон около 10 секунд. При работе на заданный объём или время мотор так же плавно тормозит; непрерывное вращение останавливается сразу.</div>
+        </fieldset>
+        <p><button id="i2c-save" type="button" class="button" onclick="saveSetupI2c()">Сохранить в Nano</button></p>
+        <p class="hint">Эти настройки хранятся в самой плате Nano и записываются только этой кнопкой. Кнопка «Сохранить» внизу страницы к ним не относится.</p>
+      </section>
+    </div>
+    <div id="Main" class="tabcontent" style="display: block;" aria-hidden="false">
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <h2>
+          <div>
+            <label for="mode">Режим работы</label>
+            <select id="mode" name="mode">
+              <option value="0" %RECT%>Ректификация</option>
+              <option value="1" %DIST%>Дистилляция</option>
+              <option value="2" %BEER%>Пиво</option>
+              <option value="3" %BK%>Бражная колонна</option>
+              <option value="4" %NBK%>Непрерывная бражная колонна</option>
+              <option value="7" %CHEESE%>Сыроварение</option>
+            </select>
+          </div>
+        </h2>
+        <h2 class="tooltip"><label for="DistTemp">Ректификация, дистилляция и БК до температуры в кубе:</label> <input id="DistTemp" name='DistTemp' type='text' inputmode='decimal' value='%DistTemp%'>&#176;C<span class="tooltiptext">Если выключена «Использовать корректировку давления», а время контроля завершения (ниже) равно 0, на высоте заданный порог (по умолчанию 99.9&#176;C) может быть недостижим - процесс сам не остановится.</span></h2>
+        <h2 class="tooltip"><label for="DistTimeF">Время для контроля завершения процесса дистилляции:</label> <input id="DistTimeF" name='DistTimeF' type='text' inputmode='decimal' value='%DistTimeF%'> мин<span class="tooltiptext">Время в минутах для прекращения дистилляции и работы БК, при условии, что значение датчика куба не меняется. Не более 255 минут. 0 - не учитывать. По умолчанию - 60 минут; при малой мощности нагрева возможно завершение при остаточных 1-3&#37; спирта в кубе.</span></h2>
+        <h2>
+          <input id='usepressure' type='checkbox' name='usepressure' value='usepressure' %Checked%>
+          <label for='usepressure'>Использовать корректировку давления</label>
+        </h2>
+        <h2>
+          <input id='useflevel' type='checkbox' name='useflevel' value='useflevel' %FLChecked%>
+          <label for='useflevel' %IgnFL% >Использовать датчик уровня флегмы при ректификации</label>
+        </h2>
+        <h2>
+          <input id="HideProcessScheme" type="checkbox" name="HideProcessScheme" value="HideProcessScheme" %HideProcessSchemeChecked%>
+          <label for="HideProcessScheme">Не показывать схему процесса</label>
+        </h2>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em;">
+        <h2 style="color: var(--accent-text);">⚙️ Параметры оборудования (колонны)</h2>
+        <h2>
+          <label for="ColDiam">Диаметр:</label>
+          <select name="ColDiam" id="ColDiam">
+            <option value="1.5" %ColDiam_1.5%>1.5</option>
+            <option value="2.0" %ColDiam_2.0%>2.0</option>
+            <option value="3.0" %ColDiam_3.0%>3.0</option>
+          </select> дюймов
+        </h2>
+        <h2>
+          <label for="ColHeight">Высота насадки:</label>
+          <select name="ColHeight" id="ColHeight">
+            <option value="0.50" %ColHeight_0.50%>0.50</option>
+            <option value="0.75" %ColHeight_0.75%>0.75</option>
+            <option value="1.00" %ColHeight_1.00%>1.00</option>
+            <option value="1.25" %ColHeight_1.25%>1.25</option>
+            <option value="1.50" %ColHeight_1.50%>1.50</option>
+            <option value="1.75" %ColHeight_1.75%>1.75</option>
+            <option value="2.00" %ColHeight_2.00%>2.00</option>
+            <option value="2.25" %ColHeight_2.25%>2.25</option>
+            <option value="2.50" %ColHeight_2.50%>2.50</option>
+          </select> метров
+        </h2>
+        <h2>
+          <label for="PackDens">Плотность насадки:</label>
+          <input name="PackDens" id="PackDens" type="range" min="0" max="100" step="5" value="%PackDens%" style="width: 200px; vertical-align: middle;">
+          <output id="PackDensDisplay" name="PackDensDisplay" for="PackDens">%PackDens%</output>&nbsp;&#37; <span class="nowrap">(0-100)</span>
+        </h2>
+      </div>
+      <div>
+
+        <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+          <h2>Детектор проскока примесей (ректификация)</h2>
+          <h2>
+            <input id='useDetector' type='checkbox' name='useDetector' value='useDetector' %UASDetectorChecked%>
+            <label for='useDetector' class="tooltip">Использовать детектор<span class="tooltiptext">главный выключатель: без него детектор не работает совсем. Следит за трендом температуры на всех строках программы (на головах только наблюдает), при критическом росте ставит отбор на паузу и сам возобновляет</span></label>
+          </h2>
+          <div id='detectorSpeedOptions' style="padding-left: 2em;">
+            <h2>
+              <input id='useautospeed' type='checkbox' name='useautospeed' value='useautospeed' %UASChecked%>
+              <label for='useautospeed' class="tooltip">Снижать скорость отбора при росте температуры<span class="tooltiptext">действует только вместе с детектором: при росте тренда выше порога детектор плавно снижает скорость насоса и возвращает её, когда тренд успокоится</span></label>
+            </h2>
+            <h2><label for="autospeed">Шаг снижения скорости:</label> <input id="autospeed" name='autospeed' type='text' inputmode='numeric' value='%autospeed%'> &#37; (0 = по умолчанию 5, максимум 20)</h2>
+          </div>
+        </div>
+
+        <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+          <h2><label for="MaxPressureValue" class="tooltip">Давление, при котором включится авария:<span class="tooltiptext">При достижении этого давления Самовар перейдет в аварийный режим</span></label><input id="MaxPressureValue" name='MaxPressureValue' type='text' inputmode='decimal' value='%MaxPressureValue%'>мм. Рт. ст.</h2>
+          <div style="display: %MpxSettingsDisplay%;">
+            <h2><label for="MpxZeroAdc" class="tooltip">Нулевая точка MPX:<span class="tooltiptext">Показание АЦП при нулевом избыточном давлении. Его вычитают из каждого измерения.</span></label> <input id="MpxZeroAdc" name='MpxZeroAdc' type='text' inputmode='decimal' value='%MpxZeroAdc%'></h2>
+            <h2><label for="MpxCountsPerMmHg" class="tooltip">Отсчётов MPX на 1 мм рт. ст.:<span class="tooltiptext">Масштаб датчика: на это число делится разница между текущим показанием АЦП и нулевой точкой. Заводское значение — 12.</span></label> <input id="MpxCountsPerMmHg" name='MpxCountsPerMmHg' type='text' inputmode='decimal' value='%MpxCountsPerMmHg%'></h2>
+          </div>
+        </div>
+
+        <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+          <h2>Настройки зуммера</h2>
+          <h2>
+            <input id='UseBuzzer' type='checkbox' name='UseBuzzer' value='UseBuzzer' %CUBuzz%>
+            <label for='UseBuzzer' class="tooltip">Использовать зуммер для нотификации<span class="tooltiptext">при выключенном параметре зуммер отключается полностью</span></label>
+          </h2>
+          <h2>
+            <input id='UseBBuzzer' type='checkbox' name='UseBBuzzer' value='UseBBuzzer' %CUBBuzz%>
+            <label for='UseBBuzzer' class="tooltip">Использовать зуммер для нотификации в браузере<span class="tooltiptext">при выключенном параметре зуммер в браузере не используется</span></label>
+          </h2>
+          <h2>
+            <input id='ChangeProgramBuzzer' type='checkbox' name='ChangeProgramBuzzer' value='ChangeProgramBuzzer' %CPBuzz%>
+            <label for='ChangeProgramBuzzer' class="tooltip">Включать зуммер при смене программы<span class="tooltiptext">для нотификации </span></label>
+          </h2>
+        </div>
+      </div>
+      <div
+        style="border: 1px dashed #bbb; display: flex; flex-direction: column; margin-bottom: 1em;  margin-top: 1em; padding: 1em; align-items: center;"
+        >
+        <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em;">
+        <input id='selftest' type='button' name='selftest' value='Самотестирование' onclick='confirmSelfTest()' class="button"
+          title="Включится насос (или откроется клапан) воды, запустится перистальтический насос отбора, сервопривод перейдет по 5 позициям."
+        >
+        <input type="button" value="Проверка отдельных устройств" class="button" onclick="if (confirmLeaveIfDirty()) location.href='device-test.htm'">
+        </div>
+        <p style="margin: 0.5em 0 0; font-size: 0.85em; color: var(--text-main); text-align: center;">
+          Внимание: включится подача воды (насос или клапан), запустится перистальтический насос отбора, сервопривод пройдёт 5 положений ёмкостей.
+        </p>
+      </div>
+    </div>
+
+    <div id="Temp" class="tabcontent" aria-hidden="true">
+      <p id="sensorTemperaturesStatus" role="status"></p>
+      <button id="refreshSensorTemperaturesButton" type="button" class="button" onclick="refreshSensorTemperatures()">Обновить температуры</button>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <div style="color: %SteamColor%; text-decoration-line: underline; text-decoration-color: %SteamColor%;">
+          <h2>
+            <div>
+              <label for="SteamAddr">Адрес датчика пара перед дефлегматором</label>
+              <select id="SteamAddr" name="SteamAddr">
+                %SteamAddr%
+              </select>
+            </div>
+          </h2>
+          <h2><label for="DeltaSteamTemp">Корректировка датчика пара перед дефлегматором:</label> <input id="DeltaSteamTemp" name='DeltaSteamTemp' type='text' inputmode='decimal' value='%DeltaSteamTemp%'>&#176;C</h2>
+          <h2><label for="SetSteamTemp">Вылет за уставку датчика пара перед дефлегматором:</label> <input id="SetSteamTemp" name='SetSteamTemp' type='text' inputmode='decimal' value='%SetSteamTemp%'>&#176;C</h2>
+          <h2><label for="SteamDelay">Задержка отбора при выходе Т пара за уставку:</label> <input id="SteamDelay" name='SteamDelay' type='text' inputmode='decimal' value='%SteamDelay%'> сек</h2>
+        </div>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <div style="color: %PipeColor%; text-decoration-line: underline; text-decoration-color: %PipeColor%;">
+          <h2>
+            <div>
+              <label for="PipeAddr">Адрес датчика в царге</label>
+              <select id="PipeAddr" name="PipeAddr">
+                %PipeAddr%
+              </select>
+            </div>
+          </h2>
+          <h2><label for="DeltaPipeTemp">Корректировка датчика в царге на 2/3 колонны:</label> <input id="DeltaPipeTemp" name='DeltaPipeTemp' type='text' inputmode='decimal' value='%DeltaPipeTemp%'>&#176;C</h2>
+          <h2><label for="SetPipeTemp">Вылет за уставку датчика в царге на 2/3 колонны:</label> <input id="SetPipeTemp" name='SetPipeTemp' type='text' inputmode='decimal' value='%SetPipeTemp%'>&#176;C</h2>
+          <h2><label for="PipeDelay">Задержка отбора при выходе Т в царге за уставку:</label> <input id="PipeDelay" name='PipeDelay' type='text' inputmode='decimal' value='%PipeDelay%'> сек</h2>
+        </div>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <div style="color: %WaterColor%; text-decoration-line: underline; text-decoration-color: %WaterColor%;">
+          <h2>
+            <div>
+              <label for="WaterAddr">Адрес датчика воды</label>
+              <select id="WaterAddr" name="WaterAddr">
+                %WaterAddr%
+              </select>
+            </div>
+          </h2>
+          <h2><label for="DeltaWaterTemp">Корректировка датчика воды:</label> <input id="DeltaWaterTemp" name='DeltaWaterTemp' type='text' inputmode='decimal' value='%DeltaWaterTemp%'>&#176;C</h2>
+          <h2><label for="SetWaterTemp" class="tooltip"><span id="waterTempLabel">Уставка датчика воды:</span><span class="tooltiptext">В перегонных режимах — температура, которую держит охлаждение. В режимах Пиво и Сыр это же число — допуск вокруг заданной температуры строки: от 0,3 до 3&#176;C.</span></label> <input id="SetWaterTemp" name='SetWaterTemp' type='text' inputmode='decimal' value='%SetWaterTemp%'>&#176;C</h2>
+          <h2><label for="WaterDelay">Задержка срабатывания при выходе Т воды за уставку:</label> <input id="WaterDelay" name='WaterDelay' type='text' inputmode='decimal' value='%WaterDelay%'> сек</h2>
+        </div>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <div style="color: %TankColor%; text-decoration-line: underline; text-decoration-color: %TankColor%;">
+          <h2>
+            <div>
+              <label for="TankAddr">Адрес датчика в кубе</label>
+              <select id="TankAddr" name="TankAddr">
+                %TankAddr%
+              </select>
+            </div>
+          </h2>
+          <h2><label for="DeltaTankTemp">Корректировка датчика в кубе:</label> <input id="DeltaTankTemp" name='DeltaTankTemp' type='text' inputmode='decimal' value='%DeltaTankTemp%'>&#176;C</h2>
+          <h2><label for="SetTankTemp">Вылет за уставку датчика в кубе:</label> <input id="SetTankTemp" name='SetTankTemp' type='text' inputmode='decimal' value='%SetTankTemp%'>&#176;C</h2>
+          <h2><label for="TankDelay">Задержка срабатывания при выходе Т в кубе за уставку:</label> <input id="TankDelay" name='TankDelay' type='text' inputmode='decimal' value='%TankDelay%'> сек</h2>
+        </div>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <div style="color: %ACPColor%; text-decoration-line: underline; text-decoration-color: %ACPColor%;">
+          <h2>
+            <div>
+              <label for="ACPAddr">Адрес датчика в ТСА</label>
+              <select id="ACPAddr" name="ACPAddr">
+                %ACPAddr%
+              </select>
+            </div>
+          </h2>
+          <h2><label for="DeltaACPTemp">Корректировка датчика в ТСА</label> <input id="DeltaACPTemp" name='DeltaACPTemp' type='text' inputmode='decimal' value='%DeltaACPTemp%'>&#176;C</h2>
+          <h2><label for="SetACPTemp" class="tooltip">Уставка датчика в ТСА:<span class="tooltiptext">В перегонных режимах — температура, которую держит охлаждение. В режимах Пиво и Сыр это же число — допуск вокруг заданной температуры строки: от 0,3 до 3&#176;C.</span></label> <input id="SetACPTemp" name='SetACPTemp' type='text' inputmode='decimal' value='%SetACPTemp%'>&#176;C</h2>
+          <h2><label for="ACPDelay">Задержка срабатывания при выходе Т в ТСА за уставку:</label> <input id="ACPDelay" name='ACPDelay' type='text' inputmode='decimal' value='%ACPDelay%'> сек</h2>
+        </div>
+      </div>
+      <div 
+        style="border: 1px dashed #bbb; display: flex; margin-bottom: 1em;  margin-top: 1em; padding: 1em; justify-content: center;"
+        >
+        <input id='scanSensorsButton' type='button' name='selftest' value='Сканировать датчики' onclick='rescanSensors();' class="button"
+          title="Прочитать адреса подключенных датчиков температуры"
+        >
+      </div>
+    </div>
+
+    <div id="Pump" class="tabcontent" aria-hidden="true">
+      <h2><label for="StepperStepMl">Количество шагов шагового двигателя:</label> <input id="StepperStepMl" name='StepperStepMl' type='text' inputmode='decimal' value='%StepperStepMl%' style="width: 6em;"> /мл.</h2>
+      <div style="display: %I2CPumpTab%;">
+        <h2>
+          <input id='UseSecondI2CPump' type='checkbox' name='UseSecondI2CPump' value='UseSecondI2CPump' %SecondI2CPumpChecked%>
+          <label for='UseSecondI2CPump' class="tooltip">Использовать I2C-насос над ЦП<span class="tooltiptext">Насос участвует в ректификации только если был обнаружен при запуске Самовара. Для голов он становится основным насосом, для тела и предзахлёба работает одновременно с локальным насосом.</span></label>
+        </h2>
+        <h2><label for="SecondI2CPumpRate" class="tooltip">Скорость отбора над ЦП:<span class="tooltiptext">Постоянная скорость I2C-насоса на строках тела B и предзахлёба C. На строке голов H берётся скорость самой строки программы.</span></label> <input id="SecondI2CPumpRate" name='SecondI2CPumpRate' type='text' inputmode='decimal' value='%SecondI2CPumpRate%'> л/ч</h2>
+      </div>
+      <div class="btn-cell" style="margin: 0 auto;">
+        <input id='setstvolume' type='button' name='return' value='Калибровка насоса' onclick='if (confirmLeaveIfDirty()) location.href="calibrate.htm"' class="button">
+      </div>
+    </div>
+
+    <div id="Beer" class="tabcontent" aria-hidden="true">
+      <h2>
+        <label for="BeerBrewOrder" class="tooltip">Варочный порядок<span class="tooltiptext">Схема пивоварни, а не рецепт. All-in-one греет затор в кубе. HERMS — ПИД по датчику воды (бойлер) и непрерывный насос. RIMS — ПИД по царге (обратка) и непрерывный насос. Способ затирания (долив/отварка) берётся из TYPE шага BeerXML.</span></label>
+        <select id="BeerBrewOrder" name="BeerBrewOrder">
+          <option value="0" %BeerBrewOrder_0%>All-in-one / BIAB</option>
+          <option value="1" %BeerBrewOrder_1%>HERMS</option>
+          <option value="2" %BeerBrewOrder_2%>RIMS</option>
+        </select>
+      </h2>
+      <h2>Коэффициенты для PID регулятора нагрева:</h2>
+      <p>ПИД-регулятор меняет нагрев, чтобы удерживать заданную температуру. Сначала используйте автонастройку в режиме Пиво. При ручной настройке меняйте один коэффициент за раз и следите за температурой на графике.</p>
+      <h2><label for="Kp">Kp:</label> <input id="Kp" name='Kp' type='text' inputmode='decimal' value='%Kp%'></h2>
+      <p>Kp — реакция на отклонение от заданной температуры. Слишком мало — медленный нагрев; слишком много — превышение температуры и колебания.</p>
+      <h2><label for="Ki">Ki:</label> <input id="Ki" name='Ki' type='text' inputmode='decimal' value='%Ki%'></h2>
+      <p>Ki — устранение длительного недогрева. Слишком большое значение вызывает превышение температуры и медленные колебания.</p>
+      <h2><label for="Kd">Kd:</label> <input id="Kd" name='Kd' type='text' inputmode='decimal' value='%Kd%'></h2>
+      <p>Kd — торможение нагрева при быстром росте температуры. Слишком большое значение усиливает реакцию на шум датчика.</p>
+      <div id='VoltH2' style=''>
+        <h2><label for="StbVoltage">Напр./мощность регулятора в режиме поддержания темп.:</label> <input name='StbVoltage' id='StbVoltage' type='text' inputmode='decimal' value='%StbVoltage%'> V</h2>
+      </div>
+      <div id='VoltBoil' style=''>
+        <h2><label for="BVolt">Напр./мощность регулятора в режиме нагрева и кипения:</label> <input name='BVolt' id='BVolt' type='text' inputmode='decimal' value='%BVolt%'> V</h2>
+      </div>
+      <div id='VoltBK' style=''>
+        <h2><label for="BKPower">Мощность БК после закипания:</label> <input name='BKPower' id='BKPower' type='text' inputmode='decimal' value='%BKPower%'> V</h2>
+      </div>
+        <h2>
+          <input id='UseST' type='checkbox' name='UseST' value='UseST' %UseST%>
+          <label for='UseST' class="tooltip">Использовать разгонный тэн при кипении<span class="tooltiptext">Если используется разгонный тэн, можно использовать его в режиме кипения. В дистилляции: если этот флажок выключен, разгонный ТЭН гасится сразу при закипании.</span></label>
+        </h2>
+    </div>
+
+    <div id="Cheese" class="tabcontent" aria-hidden="true">
+      <h2>Настройки сыроварения:</h2>
+      <p><strong>Подключение для режима «Сыр»:</strong> если определён <code>USE_ADS1115</code>, датчик pH автоматически считывается с AIN0 ADS1115 по указанному адресу, а <code>LUA_PIN</code> для pH не используется. Если ADS1115 не найден, сыроварение и калибровка pH блокируются, остальные режимы продолжают работать. Без <code>USE_ADS1115</code> PH-4502C занимает <code>LUA_PIN</code> и конфликтует с MPX5010DP. Сливной клапан занимает реле №4 вместо разгонного ТЭНа.</p>
+      <div class="btn-cell" style="margin: 0 auto;">
+        <input type="button" value="Калибровка pH" onclick="if (confirmLeaveIfDirty()) location.href='calibrate_ph.htm'" class="button">
+      </div>
+    </div>
+
+    <div id="NBK" class="tabcontent" aria-hidden="true">
+      <h2>Настройки НБК:</h2>
+      <h2><label for="NbkIn" class="tooltip">Инерция:<span class="tooltiptext">Время (с), за которое колонна после изменения мощности или подачи приходит в новое устойчивое состояние. По умолчанию 180. Для густых зерновых браг и колонн с предподогревом обычно 300-600: по опыту форумов реакция на шаг занимает 5-15 минут.</span></label> <input id="NbkIn" name='NbkIn' type='text' inputmode='decimal' value='%NbkIn%'></h2>
+      <h2><label for="NbkDelta" class="tooltip">Дельта:<span class="tooltiptext">Допустимое отклонение температуры барды от опорной Тн, в пределах которого мощность и подача не меняются.</span></label> <input id="NbkDelta" name='NbkDelta' type='text' inputmode='decimal' value='%NbkDelta%'></h2>
+      <h2><label for="NbkDM" class="tooltip">Шаг мощности:<span class="tooltiptext">На сколько ватт автоматика изменяет мощность за одну коррекцию.</span></label> <input id="NbkDM" name='NbkDM' type='text' inputmode='decimal' value='%NbkDM%'></h2>
+      <h2><label for="NbkDP" class="tooltip">Шаг подачи:<span class="tooltiptext">На сколько литров в час автоматика изменяет подачу браги за одну коррекцию.</span></label> <input id="NbkDP" name='NbkDP' type='text' inputmode='decimal' value='%NbkDP%'></h2>
+      <h2><label for="NbkSteamT" class="tooltip">Т пара:<span class="tooltiptext">Верхний рабочий предел температуры пара. При приближении к нему автоматика уменьшает подачу.</span></label> <input id="NbkSteamT" name='NbkSteamT' type='text' inputmode='decimal' value='%NbkSteamT%'></h2>
+      <h2><label for="NbkOwPress" class="tooltip">Давление захлёба:<span class="tooltiptext">Порог по датчику давления, при котором фиксируется захлёб. Рабочий потолок давления - половина этого значения (например, для 40 мм это 20 мм, как в руководстве ХД): выше него автоматика снижает подачу.</span></label> <input id="NbkOwPress" name='NbkOwPress' type='text' inputmode='decimal' value='%NbkOwPress%'></h2>
+      <h2><label for="NbkTn" class="tooltip">Т завершения (барда):<span class="tooltiptext">Опорная температура отжатой барды. На первой итерации Оптимизации уточняется автоматически вверх по показанию датчика (до 102&#176;C).</span></label> <input id="NbkTn" name='NbkTn' type='text' inputmode='decimal' value='%NbkTn%'>&#176;C</h2>
+      <h2>
+        <input id='NbkUseStreamServo' type='checkbox' name='NbkUseStreamServo' value='NbkUseStreamServo' %NbkStreamServoChecked%>
+        <label for='NbkUseStreamServo' class="tooltip">Переключать поток сервоприводом при захлёбе<span class="tooltiptext">При захлёбе выбирается позиция 1 — грязный поток. Позиция 0 — чистый поток — возвращается только после полной восстановительной паузы или при завершении НБК.</span></label>
+      </h2>
+    </div>
+
+    <div id="Other" class="tabcontent" aria-hidden="true">
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <h2><label for="blynkauth">Токен Blynk:</label> <input id="blynkauth" name='blynkauth' type='text' size="32" class="setup-long-input" style="width: 22em;" value='%blynkauth%'></h2>
+        <h2><label for="videourl">URL видео камеры:</label> <input id="videourl" name='videourl' type='text' size="32" class="setup-long-input" style="width: 30em;" value='%videourl%'></h2>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <h2><label for="TimeZone">Часовой пояс:</label> <input id="TimeZone" name='TimeZone' type='text' inputmode='decimal' value='%TimeZone%'></h2>
+        <h2>
+          <input id='CheckPower' type='checkbox' name='CheckPower' value='CheckPower' %ChckPwr%>
+          <label for='CheckPower' class="tooltip">Использовать проверку подключения регулятора<span class="tooltiptext">Если используется регулятор, при отсутствии связи с ним Самовар выключит питание</span></label>
+        </h2>
+        <h2><label for="HeaterR">Сопротивление тэна для расчета мощности:</label> <input id="HeaterR" name='HeaterR' type='text' inputmode='decimal' value='%HeaterR%'> Ом</h2>
+        <h2><label for="MainsVoltage">Напряжение сети:</label> <input id="MainsVoltage" name='MainsVoltage' type='text' inputmode='decimal' value='%MainsVoltage%'> V</h2>
+        <h2>
+          <input id='UseWS' type='checkbox' name='UseWS' value='UseWS' %UseWS%>
+          <label for='UseWS' class="tooltip">Использовать контроль потока воды<span class="tooltiptext">При наличии подключенного датчика потока воды при отключенной опции можно не учитывать его показания</span></label>
+        </h2>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <h2>
+          <p>Цвета для температур:</p>
+          <div>
+            <input type="color" id="SteamColor" name="SteamColor" value="%SteamColor%">
+            <label for="SteamColor">Температура пара</label>
+          </div>
+          <div>
+            <input type="color" id="PipeColor" name="PipeColor" value="%PipeColor%">
+            <label for="PipeColor">Температура датчика в царге</label>
+          </div>
+          <div>
+            <input type="color" id="WaterColor" name="WaterColor" value="%WaterColor%">
+            <label for="WaterColor">Температура воды</label>
+          </div>
+          <div>
+            <input type="color" id="TankColor" name="TankColor" value="%TankColor%">
+            <label for="TankColor">Температура датчика в кубе</label>
+          </div>
+          <div>
+            <input type="color" id="ACPColor" name="ACPColor" value="%ACPColor%">
+            <label for="ACPColor">Температура датчика в ТСА</label>
+          </div>
+        </h2>
+        <p><a href="https://www.w3schools.com/colors/colors_picker.asp" target="blank">цвета можно подобрать тут</a></p>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding-left: 2em; justify-content: space-between;">
+        <h2>Настройки уровней для реле
+          <div>
+            <label for="rele1">Реле 1</label>
+            <select id="rele1" name="rele1">
+              <option value="0" %RAL%>LOW</option>
+              <option value="1" %RAH%>HIGH</option>
+            </select>
+          </div>
+          <div>
+            <label for="rele2">Реле 2</label>
+            <select id="rele2" name="rele2">
+              <option value="0" %RBL%>LOW</option>
+              <option value="1" %RBH%>HIGH</option>
+            </select>
+          </div>
+          <div>
+            <label for="rele3">Реле 3</label>
+            <select id="rele3" name="rele3">
+              <option value="0" %RCL%>LOW</option>
+              <option value="1" %RCH%>HIGH</option>
+            </select>
+          </div>
+          <div>
+            <label for="rele4">Реле 4</label>
+            <select id="rele4" name="rele4">
+              <option value="0" %RDL%>LOW</option>
+              <option value="1" %RDH%>HIGH</option>
+            </select>
+          </div>
+        </h2>
+      </div>
+      <div style="border: 1px dashed #bbb; margin-bottom: 1em; padding: 1em 2em 1em 2em; justify-content: space-between;">
+  <div class="container_column" style="margin-bottom: 1em;">
+    <div class="container_row" style="justify-content: space-around; align-items: center;">
+          <div>
+            <input id='saveform' type='button' name='saveform' value='Скачать файл настроек' onclick='SaveFormToFile(this);' class="button">
+          </div>
+          <div>
+            <input id='resetwifi' type='button' name='resetwifi' value='Сбросить настройки WiFI' onclick='if (confirm("Сбросить настройки WiFi?")) sendbutton("resetwifi=1");' class="button">
+          </div>
+    </div>
+    <div class="container_row" style="justify-content: space-around; align-items: center;">
+          <div class="file-upload-control">
+            <label for="fileToLoad" class="button custom-file-upload" style="margin-left: 0px !important;">
+              <i class="fa fa-cloud-upload"></i> Загрузить файл настроек
+            </label>
+            <input type="file" id="fileToLoad" accept="text/plain" onchange="loadFile(this.files[0])" />
+          </div>
+          <div>
+            <input id='reboot' type='button' name='reboot' value='Перезагрузить Самовар' onclick='if (confirm("Перезагрузить Самовар?")) sendbutton("reboot");' class="button">
+          </div>
+    </div>
+        </div>
+      </div>
+    </div>
+    <div class="setup-actions">
+      <input id='save' type='submit' name='save' value='Сохранить' class="button">
+      <input id='return' type='button' name='return' value='На главную' onclick='if (confirmLeaveIfDirty()) location.href="index.htm"' class="button">
+      <input id='edit' type='button' name='edit' value='Редактор' onclick='if (confirmLeaveIfDirty()) location.href="/edit"' class="button">
+    </div>
+  </form>
+</body>
+
+</html>

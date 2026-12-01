@@ -1,0 +1,73 @@
+site_name: Samovar
+docs_dir: .ai-docs
+site_dir: ai_docs_site
+plugins:
+- search
+- mermaid2
+markdown_extensions:
+- tables
+- sane_lists
+- attr_list
+- def_list
+- footnotes
+- admonition
+- fenced_code
+- pymdownx.superfences
+nav:
+- Главная: index.md
+- Архитектура: architecture.md
+- Запуск: runtime.md
+- Зависимости: dependencies.md
+- Тестирование: testing.md
+- Соглашения: conventions.md
+- Глоссарий: glossary.md
+- Конфигурация проекта:
+  - Обзор: configs/index.md
+  - debug.cfg: configs/files/debug__cfg.md
+  - debug_custom.json: configs/files/debug_custom__json.md
+  - platformio.ini: configs/files/platformio__ini.md
+- Модули:
+  - Обзор: modules/index.md
+  - /data:
+    - beer.htm: modules/data/beer__htm.md
+    - bk.htm: modules/data/bk__htm.md
+    - brewxml.htm: modules/data/brewxml__htm.md
+    - calibrate.htm: modules/data/calibrate__htm.md
+    - chart.htm: modules/data/chart__htm.md
+    - distiller.htm: modules/data/distiller__htm.md
+    - edit.htm: modules/data/edit__htm.md
+    - index.htm: modules/data/index__htm.md
+    - nbk.htm: modules/data/nbk__htm.md
+    - program.htm: modules/data/program__htm.md
+    - setup.htm: modules/data/setup__htm.md
+    - style.css: modules/data/style__css.md
+  - beer.h: modules/beer__h.md
+  - BK.h: modules/BK__h.md
+  - Blynk.ino: modules/Blynk__ino.md
+  - column_math.h: modules/column_math__h.md
+  - crash_handler.h: modules/crash_handler__h.md
+  - crash_handler.ino: modules/crash_handler__ino.md
+  - distiller.h: modules/distiller__h.md
+  - font.h: modules/font__h.md
+  - FS.ino: modules/FS__ino.md
+  - I2CStepper.h: modules/I2CStepper__h.md
+  - impurity_detector.h: modules/impurity_detector__h.md
+  - logic.h: modules/logic__h.md
+  - lua.h: modules/lua__h.md
+  - Menu.ino: modules/Menu__ino.md
+  - mod_rmv.ino: modules/mod_rmv__ino.md
+  - mod_rmvk.h: modules/mod_rmvk__h.md
+  - nbk.h: modules/nbk__h.md
+  - NVS_Manager.ino: modules/NVS_Manager__ino.md
+  - partition_manager.py: modules/partition_manager__py.md
+  - pumppwm.h: modules/pumppwm__h.md
+  - Samovar.h: modules/Samovar__h.md
+  - Samovar.ino: modules/Samovar__ino.md
+  - Samovar_ini.h: modules/Samovar_ini__h.md
+  - Samovar_pin.h: modules/Samovar_pin__h.md
+  - sensorinit.h: modules/sensorinit__h.md
+  - SPIFFSEditor.h: modules/SPIFFSEditor__h.md
+  - WebServer.ino: modules/WebServer__ino.md
+- Изменения: changes.md
+site_url: ''
+use_directory_urls: false

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        
+        
+        
+        <link rel="shortcut icon" href="img/favicon.ico">
+        <title>Запуск - Samovar</title>
+        <link href="css/bootstrap.min.css" rel="stylesheet">
+        <link href="css/fontawesome.min.css" rel="stylesheet">
+        <link href="css/brands.min.css" rel="stylesheet">
+        <link href="css/solid.min.css" rel="stylesheet">
+        <link href="css/v4-font-face.min.css" rel="stylesheet">
+        <link href="css/base.css" rel="stylesheet">
+        <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" >
+        <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css" disabled>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script>hljs.highlightAll();</script> 
+    </head>
+
+    <body>
+        <div class="navbar fixed-top navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="index.html">Samovar</a>
+                <!-- Expander button -->
+                <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <!-- Expanded navigation -->
+                <div id="navbar-collapse" class="navbar-collapse collapse">
+                        <!-- Main navigation -->
+                        <ul class="nav navbar-nav">
+                            <li class="nav-item">
+                                <a href="index.html" class="nav-link">Главная</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="architecture.html" class="nav-link">Архитектура</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="runtime.html" class="nav-link active" aria-current="page">Запуск</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="dependencies.html" class="nav-link">Зависимости</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="testing.html" class="nav-link">Тестирование</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="conventions.html" class="nav-link">Соглашения</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="glossary.html" class="nav-link">Глоссарий</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Конфигурация проекта</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="configs/index.html" class="dropdown-item">Обзор</a>
+</li>
+                                    
+<li>
+    <a href="configs/files/debug__cfg.html" class="dropdown-item">debug.cfg</a>
+</li>
+                                    
+<li>
+    <a href="configs/files/debug_custom__json.html" class="dropdown-item">debug_custom.json</a>
+</li>
+                                    
+<li>
+    <a href="configs/files/platformio__ini.html" class="dropdown-item">platformio.ini</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Модули</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="modules/index.html" class="dropdown-item">Обзор</a>
+</li>
+                                    
+  <li class="dropdown-submenu">
+    <a href="#" class="dropdown-item">/data</a>
+    <ul class="dropdown-menu">
+            
+<li>
+    <a href="modules/data/beer__htm.html" class="dropdown-item">beer.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/bk__htm.html" class="dropdown-item">bk.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/brewxml__htm.html" class="dropdown-item">brewxml.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/calibrate__htm.html" class="dropdown-item">calibrate.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/chart__htm.html" class="dropdown-item">chart.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/distiller__htm.html" class="dropdown-item">distiller.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/edit__htm.html" class="dropdown-item">edit.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/index__htm.html" class="dropdown-item">index.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/nbk__htm.html" class="dropdown-item">nbk.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/program__htm.html" class="dropdown-item">program.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/setup__htm.html" class="dropdown-item">setup.htm</a>
+</li>
+            
+<li>
+    <a href="modules/data/style__css.html" class="dropdown-item">style.css</a>
+</li>
+    </ul>
+  </li>
+                                    
+<li>
+    <a href="modules/beer__h.html" class="dropdown-item">beer.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/BK__h.html" class="dropdown-item">BK.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/Blynk__ino.html" class="dropdown-item">Blynk.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/column_math__h.html" class="dropdown-item">column_math.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/crash_handler__h.html" class="dropdown-item">crash_handler.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/crash_handler__ino.html" class="dropdown-item">crash_handler.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/distiller__h.html" class="dropdown-item">distiller.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/font__h.html" class="dropdown-item">font.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/FS__ino.html" class="dropdown-item">FS.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/I2CStepper__h.html" class="dropdown-item">I2CStepper.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/impurity_detector__h.html" class="dropdown-item">impurity_detector.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/logic__h.html" class="dropdown-item">logic.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/lua__h.html" class="dropdown-item">lua.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/Menu__ino.html" class="dropdown-item">Menu.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/mod_rmv__ino.html" class="dropdown-item">mod_rmv.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/mod_rmvk__h.html" class="dropdown-item">mod_rmvk.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/nbk__h.html" class="dropdown-item">nbk.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/NVS_Manager__ino.html" class="dropdown-item">NVS_Manager.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/partition_manager__py.html" class="dropdown-item">partition_manager.py</a>
+</li>
+                                    
+<li>
+    <a href="modules/pumppwm__h.html" class="dropdown-item">pumppwm.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/Samovar__h.html" class="dropdown-item">Samovar.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/Samovar__ino.html" class="dropdown-item">Samovar.ino</a>
+</li>
+                                    
+<li>
+    <a href="modules/Samovar_ini__h.html" class="dropdown-item">Samovar_ini.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/Samovar_pin__h.html" class="dropdown-item">Samovar_pin.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/sensorinit__h.html" class="dropdown-item">sensorinit.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/SPIFFSEditor__h.html" class="dropdown-item">SPIFFSEditor.h</a>
+</li>
+                                    
+<li>
+    <a href="modules/WebServer__ino.html" class="dropdown-item">WebServer.ino</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item">
+                                <a href="changes.html" class="nav-link">Изменения</a>
+                            </li>
+                        </ul>
+
+                    <ul class="nav navbar-nav ms-md-auto">
+                        <li class="nav-item">
+                            <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#mkdocs_search_modal">
+                                <i class="fa fa-search"></i> Search
+                            </a>
+                        </li>
+                            <li class="nav-item">
+                                <a rel="prev" href="architecture.html" class="nav-link">
+                                    <i class="fa fa-arrow-left"></i> Previous
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a rel="next" href="dependencies.html" class="nav-link">
+                                    Next <i class="fa fa-arrow-right"></i>
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="row">
+                    <div class="col-md-3"><div class="navbar-expand-md bs-sidebar hidden-print affix" role="complementary">
+    <div class="navbar-header">
+        <button type="button" class="navbar-toggler collapsed" data-bs-toggle="collapse" data-bs-target="#toc-collapse" title="Table of Contents">
+            <span class="fa fa-angle-down"></span>
+        </button>
+    </div>
+
+    
+    <div id="toc-collapse" class="navbar-collapse collapse card bg-body-tertiary">
+        <ul class="nav flex-column">
+            
+            <li class="nav-item" data-bs-level="1"><a href="#_1" class="nav-link">Запуск и окружение</a>
+              <ul class="nav flex-column">
+            <li class="nav-item" data-bs-level="2"><a href="#_2" class="nav-link">Требования к окружению</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_3" class="nav-link">Конфигурация сборки</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_4" class="nav-link">Аппаратная конфигурация</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_5" class="nav-link">Условная компиляция</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_6" class="nav-link">Инициализация системы</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_7" class="nav-link">Запуск прошивки</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_8" class="nav-link">Отладка и мониторинг</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#_9" class="nav-link">Обновление прошивки</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+              </ul>
+            </li>
+        </ul>
+    </div>
+</div></div>
+                    <div class="col-md-9" role="main">
+
+<h1 id="_1">Запуск и окружение</h1>
+<h2 id="_2">Требования к окружению</h2>
+<p>Для сборки и запуска прошивки "Самовар" требуется:</p>
+<ul>
+<li><strong>Платформа</strong>: ESP32 (поддерживаются модели: DEVKIT, LILYGO T-RELAY, ESP32S3).</li>
+<li><strong>Среда разработки</strong>: PlatformIO (рекомендуется) или Arduino IDE.</li>
+<li><strong>Фреймворк</strong>: Arduino Core для ESP32.</li>
+<li><strong>Файловая система</strong>: LittleFS или SPIFFS (настраивается через <code>USE_LittleFS</code>).</li>
+<li><strong>Память</strong>: Минимум 4 МБ Flash, из которых до 1.6 МБ выделяется под прошивку (настраивается в <code>partitions/samovar.csv</code>).</li>
+</ul>
+<h2 id="_3">Конфигурация сборки</h2>
+<p>Основная конфигурация задаётся в <code>platformio.ini</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[env:Samovar]</span>
+<span class="na">platform</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">espressif32</span>
+<span class="na">board</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">doit-devkit-v1</span>
+<span class="na">framework</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">arduino</span>
+<span class="na">build_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">release</span>
+<span class="na">build_flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">-Os -ffunction-sections -fdata-sections -Wl,--gc-sections</span>
+<span class="na">board_build.f_cpu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">240000000L</span>
+<span class="na">board_build.f_flash</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">80000000L</span>
+<span class="na">board_build.flash_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">dio</span>
+<span class="na">monitor_speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">115200</span>
+<span class="na">lib_ignore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">*</span>
+<span class="na">lib_deps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">...</span>
+</code></pre></div>
+<p>Ключевые параметры:
+- <code>build_type = release</code> — сборка с оптимизацией размера.
+- <code>board_build.f_cpu = 240000000L</code> — частота CPU 240 МГц.
+- <code>monitor_speed = 115200</code> — скорость отладочного порта.
+- <code>lib_ignore = *</code> — игнорирование стандартных библиотек, подключение только указанных.</p>
+<h2 id="_4">Аппаратная конфигурация</h2>
+<p>Распиновка задаётся в <code>samovar_pin.h</code>. Автоматически определяется тип платы по макросам Arduino. Поддерживаются:
+- <code>ESP32S3</code>
+- <code>LILYGO T-RELAY</code>
+- <code>ESP32 DEVKIT</code> (по умолчанию)</p>
+<p>Пример конфигурации для DEVKIT:
+<div class="highlight"><pre><span></span><code><span class="cp">#define ONE_WIRE_BUS 15</span>
+<span class="cp">#define STEPPER_STEP 26</span>
+<span class="cp">#define STEPPER_DIR 27</span>
+<span class="cp">#define STEPPER_EN 14</span>
+<span class="cp">#define RELE_CHANNEL1 2</span>
+<span class="cp">#define RELE_CHANNEL2 4</span>
+<span class="cp">#define RELE_CHANNEL3 16</span>
+<span class="cp">#define RELE_CHANNEL4 17</span>
+<span class="cp">#define ENC_CLK 34</span>
+<span class="cp">#define ENC_DT 35</span>
+<span class="cp">#define ENC_SW 32</span>
+<span class="cp">#define LCD_SDA 21</span>
+<span class="cp">#define LCD_SCL 22</span>
+<span class="cp">#define LCD_ADDRESS 0x27</span>
+</code></pre></div></p>
+<h2 id="_5">Условная компиляция</h2>
+<p>Функциональность включается через макросы в <code>Samovar_ini.h</code> и <code>user_config_override.h</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Макрос</th>
+<th>Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>USE_LUA</code></td>
+<td>Включение интерпретатора Lua</td>
+</tr>
+<tr>
+<td><code>USE_WEB_SERIAL</code></td>
+<td>Включение WebSerial</td>
+</tr>
+<tr>
+<td><code>SAMOVAR_USE_BLYNK</code></td>
+<td>Поддержка Blynk</td>
+</tr>
+<tr>
+<td><code>USE_WATER_PUMP</code></td>
+<td>Управление водяным насосом</td>
+</tr>
+<tr>
+<td><code>USE_STEPPER_ACCELERATION</code></td>
+<td>Ускорение шагового двигателя</td>
+</tr>
+<tr>
+<td><code>USE_CRASH_HANDLER</code></td>
+<td>Обработчик сбоев и стектрейсов</td>
+</tr>
+<tr>
+<td><code>USE_UPDATE_OTA</code></td>
+<td>OTA-обновления</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_6">Инициализация системы</h2>
+<p>При старте выполняется:
+1. <strong>Миграция данных</strong>: Перенос настроек из EEPROM в NVS (если флаг миграции ≤ 250).
+2. <strong>Загрузка конфигурации</strong>: Чтение <code>SamSetup</code> из NVS, применение значений по умолчанию при отсутствии.
+3. <strong>Инициализация периферии</strong>:
+   - Датчики температуры (DS18B20), давления (BME, XGZ).
+   - Дисплей (LiquidCrystal_I2C), энкодер (GyverEncoder).
+   - Реле, шаговый двигатель, сервопривод.
+4. <strong>Подключение к Wi-Fi</strong>: В режиме STA или AP (если нет сохранённых данных).
+5. <strong>Запуск сервисов</strong>:
+   - mDNS (<code>samovar.local</code>).
+   - AsyncWebServer.
+   - Blynk (если включено).
+   - Lua-интерпретатор (если <code>USE_LUA</code>).
+   - NTP-синхронизация времени.</p>
+<h2 id="_7">Запуск прошивки</h2>
+<ol>
+<li>Соберите проект в PlatformIO.</li>
+<li>Прошейте устройство через USB.</li>
+<li>При первом запуске:
+   - Устройство создаст AP <code>Samovar-XXXX</code> с паролем <code>admin</code>.
+   - Подключитесь к AP и откройте <code>http://192.168.4.1</code>.
+   - Настройте Wi-Fi в портале <code>AsyncWiFiManager</code> — он открывается сам, таймаут 360 с.</li>
+<li>После подключения к сети — доступ по <code>http://samovar.local</code> или IP-адресу.</li>
+</ol>
+<h2 id="_8">Отладка и мониторинг</h2>
+<ul>
+<li><strong>Серийный порт</strong>: Вывод отладочных сообщений на скорости 115200 бод.</li>
+<li><strong>WebSerial</strong>: Доступен при <code>USE_WEB_SERIAL</code>.</li>
+<li><strong>Веб-интерфейс</strong>: Мониторинг через <code>/</code> (автоматическое определение режима).</li>
+<li><strong>Логи</strong>: Запись в <code>data.csv</code> на SPIFFS/LittleFS.</li>
+<li><strong>Сбои</strong>: При <code>USE_CRASH_HANDLER</code> — сохранение стектрейса в <code>/crash.txt</code>.</li>
+</ul>
+<h2 id="_9">Обновление прошивки</h2>
+<p>Поддерживается OTA-обновление:
+- Адрес: <code>http://samovar.local/update</code>.
+- Файл: <code>firmware.bin</code>.
+- Во время обновления отключаются Blynk и Lua для снижения нагрузки.
+- Таймаут: 30 секунд.</p></div>
+            </div>
+        </div>
+
+        <footer class="col-md-12">
+            <hr>
+            <p>Documentation built with <a href="https://www.mkdocs.org/">MkDocs</a>.</p>
+        </footer>
+        <script src="js/bootstrap.bundle.min.js"></script>
+        <script>
+            var base_url = ".",
+                shortcuts = {"help": 191, "next": 78, "previous": 80, "search": 83};
+        </script>
+        <script src="js/base.js"></script>
+        <script src="search/main.js"></script>
+
+        <div class="modal" id="mkdocs_search_modal" tabindex="-1" role="dialog" aria-labelledby="searchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="searchModalLabel">Search</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>From here you can search these documents. Enter your search terms below.</p>
+                <form>
+                    <div class="form-group">
+                        <input type="search" class="form-control" placeholder="Search..." id="mkdocs-search-query" title="Type search term here">
+                    </div>
+                </form>
+                <div id="mkdocs-search-results" data-no-results-text="No results found"></div>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div><div class="modal" id="mkdocs_keyboard_modal" tabindex="-1" role="dialog" aria-labelledby="keyboardModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="keyboardModalLabel">Keyboard Shortcuts</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width: 20%;">Keys</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="help shortcut"><kbd>?</kbd></td>
+                    <td>Open this help</td>
+                  </tr>
+                  <tr>
+                    <td class="next shortcut"><kbd>n</kbd></td>
+                    <td>Next page</td>
+                  </tr>
+                  <tr>
+                    <td class="prev shortcut"><kbd>p</kbd></td>
+                    <td>Previous page</td>
+                  </tr>
+                  <tr>
+                    <td class="search shortcut"><kbd>s</kbd></td>
+                    <td>Search</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div>
+
+    </body>
+</html>
